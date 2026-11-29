@@ -2751,20 +2751,47 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setSinRenounced(player, false);
-		// 一次性裁决：先清空裁决，再走「佩戴且七罪全未激活」这条路径。
-		// 注意：成就是一次性的，重复跑同一个存档时不会再发 AdvancementEarnEvent，
-		// 所以这里断言的是**裁决状态**（dragon_verdict）而不是成就完成情况。
 		com.summy.reliquary.advancement.SinChallenges.resetVerdict(player);
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
+		setAdvancement(player, "sinless", false);
+		setAdvancement(player, "sinner", false);
+		unequip(player, ReliquarySlots.SOUL_SEAL);
+		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
+		require("dragon-sinless-requires-sinner", !advancementDone(player, "sinless")
+				&& com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player) == 0);
 		// 无罪之人的门槛：必须已完成「有罪之人」
 		com.summy.reliquary.advancement.ReliquaryAdvancements.fire(player,
 				com.summy.reliquary.advancement.ReliquaryAdvancements.SINS_OBTAINED);
 
-		// ① 未佩戴七罪之源 → 判为无罪之人
-		CuriosApi.getCuriosInventory(player).ifPresent(handler ->
-				handler.setEquippedCurio(ReliquarySlots.SOUL_SEAL, 0, ItemStack.EMPTY));
+		CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
+			int slots = handler.getCurios().get(ReliquarySlots.SOUL_SEAL).getSlots();
+			if (slots < 1) {
+				handler.growSlotType(ReliquarySlots.SOUL_SEAL, 1 - slots);
+			}
+		});
+		// 分别验证天使标记与佩戴美德各自排除「无罪之人」。
+		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
+		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
+		require("dragon-sinless-rejects-angel", !advancementDone(player, "sinless")
+				&& com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player) == 0);
+		setAdvancement(player, "sinless", false);
+		com.summy.reliquary.advancement.SinChallenges.resetVerdict(player);
+		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
+		equip(player, ReliquarySlots.SOUL_SEAL, SummyReliquary.VIRTUES.get());
+		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
+		require("dragon-sinless-rejects-virtues", wears(player, SummyReliquary.VIRTUES.get())
+				&& !advancementDone(player, "sinless")
+				&& com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player) == 0);
+		setAdvancement(player, "sinless", false);
+		com.summy.reliquary.advancement.SinChallenges.resetVerdict(player);
+		unequip(player, ReliquarySlots.SOUL_SEAL);
+
+		// ① 曾完成有罪之人且没有路线标记、没戴美德或七罪之源 → 判为无罪之人
 		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
 		int verdictSinless = com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player);
+		require("dragon-sinless-awards-eligible-player", verdictSinless == 1
+				&& advancementDone(player, "sinless")
+				&& com.summy.reliquary.effect.PlayerFlags.isSinRenounced(player));
 
 		// ② 佩戴七罪之源且七罪全未激活 → 判为纯洁无瑕（并把七罪之源换成美德）
 		com.summy.reliquary.advancement.SinChallenges.resetVerdict(player);
@@ -2772,12 +2799,6 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.resetSinWearTracking(player);
 		// 上一条“无罪之人”分支会写入终身锁；本场景是独立测试，需恢复可佩戴前提。
 		com.summy.reliquary.effect.PlayerFlags.setSinRenounced(player, false);
-		CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
-			int slots = handler.getCurios().get(ReliquarySlots.SOUL_SEAL).getSlots();
-			if (slots < 1) {
-				handler.growSlotType(ReliquarySlots.SOUL_SEAL, 1 - slots);
-			}
-		});
 		equip(player, ReliquarySlots.SOUL_SEAL, SummyReliquary.SOURCE_OF_SINS.get());
 		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
 		int verdictFlawless = com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player);
@@ -2799,6 +2820,8 @@ public final class ForgeDevCheck {
 		// ③ 二次判定回归（你实测的问题）：纯洁无瑕之后再判一次，裁决不能翻转
 		com.summy.reliquary.advancement.SinChallenges.onDragonSlainBy(player);
 		int verdictAfterSecond = com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player);
+		require("dragon-flawless-verdict-unchanged", verdictFlawless == 2 && verdictAfterSecond == 2
+				&& "virtues".equals(soulSeal) && pureDone && angel && allRedeemedAfterFlawless);
 
 		log("末影龙裁决：未佩戴时=" + verdictSinless + "（应 1 = 无罪之人）、"
 				+ "佩戴且七罪全未激活时=" + verdictFlawless + "（应 2 = 纯洁无瑕）");
@@ -3501,7 +3524,7 @@ public final class ForgeDevCheck {
 	}
 
 	/**
-	 * 创世纪：点「是」才执行重置（1.6.10：连恶魔线一起清、**成就一律保留**）。
+	 * 创世纪：点「是」才执行重置，同时恢复「无罪之人」误锁的七罪之源佩戴资格。
 	 *
 	 * <p>场景：恶魔线全开（契约 + 邪恶度 + 解锁位图 + 曾签约 + hell_locked）+ 派生数值（黑心 / 魂心 /
 	 * 亚巴顿冷却）+ 已获取启示 + 无罪之人锁 + 已发放标记，然后点「是」逐项断言。
@@ -3528,7 +3551,11 @@ public final class ForgeDevCheck {
 		boolean pactBefore = com.summy.reliquary.effect.DemonPact.hasContract(player);
 		// 派生数值 + 已获取启示 + 无罪之人锁 + 两件成就奖励的发放标记
 		com.summy.reliquary.effect.PlayerFlags.setRevelationObtained(player, true);
+		// 模拟更新前误发的进度及其存档标记。
+		setAdvancement(player, "sinless", true);
 		com.summy.reliquary.effect.PlayerFlags.setSinRenounced(player, true);
+		com.summy.reliquary.effect.PlayerFlags.setDragonVerdict(player, 1);
+		boolean hadSinless = advancementDone(player, "sinless");
 		com.summy.reliquary.effect.PlayerFlags.setBlackHeartPoints(player, 4.0D);
 		com.summy.reliquary.effect.SoulShield.setPoints(player, 4.0D);
 		com.summy.reliquary.effect.PlayerFlags.setAbaddonReviveReadyAt(player, 999999L);
@@ -3573,13 +3600,18 @@ public final class ForgeDevCheck {
 		// 1.7.1：恶魔王冠也在创世纪的清空范围内（删物品 + 清"已发放"标记）
 		boolean crownCleared = !com.summy.reliquary.effect.PlayerFlags.isDevilCrownGranted(player)
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, SummyReliquary.DEVIL_CROWN.get()) == 0;
-		// 成就不动 + 无罪之人的锁保持
+		// 除「无罪之人」外，已完成进度保留；自愈也不能恢复七罪之源佩戴锁。
 		boolean advancementsKept = com.summy.reliquary.advancement.SinChallenges.advancementDone(player, "pure")
 				&& com.summy.reliquary.advancement.SinChallenges.advancementDone(player, "sinner");
-		boolean sinLockKept = com.summy.reliquary.effect.PlayerFlags.isSinRenounced(player);
+		boolean sinlessRevoked = hadSinless && !advancementDone(player, "sinless");
+		boolean sinLockCleared = !com.summy.reliquary.effect.PlayerFlags.isSinRenounced(player);
+		boolean verdictCleared = com.summy.reliquary.effect.PlayerFlags.dragonVerdict(player) == 0;
 		// 1.6.10：天使标记改成动作驱动 → 自愈**不该**再把它补回来（迁移只做一次）
 		com.summy.reliquary.advancement.SinChallenges.selfHeal(player);
 		boolean angelNotAutoRestored = !com.summy.reliquary.effect.PlayerFlags.hasAngel(player);
+		boolean sinLockNotAutoRestored = !com.summy.reliquary.effect.PlayerFlags.isSinRenounced(player);
+		require("genesis-clears-sinless-and-lock", used && sinlessRevoked && sinLockCleared
+				&& verdictCleared && sinLockNotAutoRestored && advancementsKept);
 		// 走一遍"七罪之源 → 美德"的动作 → 天使标记才回来（与一周目一致）
 		resetSinState(player);
 		setSinMasksForTest(player, 0b1111111, 0b1111111);
@@ -3606,8 +3638,9 @@ public final class ForgeDevCheck {
 				+ evilCleared + "（应 true）；黑心/魂心/亚巴顿冷却/启示属性已清=" + derivedCleared
 				+ "（应 true）、五芒星与伯列恒之星允许重领=" + grantsReopened
 				+ "（应 true）、恶魔王冠已删物品并清发放标记=" + crownCleared + "（应 true）");
-		log("创世纪·成就不动：纯洁之人（重置前=" + pureDoneBefore + "）与有罪之人仍为已完成=" + advancementsKept
-				+ "（应 true）、无罪之人锁保持=" + sinLockKept + "（应 true）、自愈**不再**补回天使标记="
+		log("创世纪·进度重置：纯洁之人（重置前=" + pureDoneBefore + "）与有罪之人仍为已完成=" + advancementsKept
+				+ "、无罪之人已撤销=" + sinlessRevoked + "、裁决已清=" + verdictCleared
+				+ "、自愈后仍可戴七罪之源=" + sinLockNotAutoRestored + "、自愈未补回天使标记="
 				+ angelNotAutoRestored + "（应 true）；走一遍「七罪之源 → 美德」转化后天使标记才回来="
 				+ angelByAction + "（应 true，本次转化=" + redeemed + "）");
 		log("创世纪·一周目进度重置：五芒星那句 300 秒的话 / 累计时间 / 伯列恒星的累计与坐标 / 痛悔短祷的终身一次 → 全部已清="
@@ -4877,12 +4910,17 @@ public final class ForgeDevCheck {
 			player.setAbsorptionAmount(0.0F);
 			player.setInvulnerable(false);
 			player.invulnerableTime = 0;
+			ItemStack expiryArmor = new ItemStack(Items.DIAMOND_CHESTPLATE);
+			expiryArmor.setDamageValue(7);
+			player.setItemSlot(EquipmentSlot.CHEST, expiryArmor);
 			com.summy.reliquary.effect.LifeDeath.activate(player);
 			long expiryNow = player.serverLevel().getGameTime();
 			int expiryDuration = com.summy.reliquary.config.ReliquaryConfig.lifeDeathDeathFormTicks();
 			com.summy.reliquary.effect.PlayerFlags.setDeathForm(
 					player, expiryNow - expiryDuration - 1L, expiryDuration);
 			com.summy.reliquary.effect.LifeDeath.tickPlayer(player);
+			boolean expiryArmorIntact = expiryArmor.getCount() == 1 && expiryArmor.getDamageValue() == 7;
+			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 			boolean expirySelfSkipped = !com.summy.reliquary.effect.PlayerFlags.isDeathForm(player)
 					&& !com.summy.reliquary.effect.LifeDeath.expiryInProgressForTest(player);
 			boolean expirySavedByGodhead = com.summy.reliquary.effect.Godhead.isGuarded(player)
@@ -4951,6 +4989,9 @@ public final class ForgeDevCheck {
 			player.setHealth(player.getMaxHealth());
 			player.setInvulnerable(false);
 			player.invulnerableTime = 0;
+			ItemStack removalArmor = new ItemStack(Items.DIAMOND_CHESTPLATE);
+			removalArmor.setDamageValue(7);
+			player.setItemSlot(EquipmentSlot.CHEST, removalArmor);
 			int removalCountBefore = countItem(player, SummyReliquary.LIFE_DEATH.get());
 			boolean removalArmed = com.summy.reliquary.effect.LifeDeath.activate(player);
 			ItemStack removalStack = covenantStack(player);
@@ -4959,6 +5000,11 @@ public final class ForgeDevCheck {
 					"life_death_return_item",
 					new ItemStack(SummyReliquary.LIFE_DEATH.get()).save(new net.minecraft.nbt.CompoundTag()));
 			com.summy.reliquary.effect.LifeDeath.onUnequip(player);
+			boolean removalArmorIntact = removalArmor.getCount() == 1 && removalArmor.getDamageValue() == 7;
+			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+			log("生死逆转·失败护甲：到期保留耐久=" + expiryArmorIntact + "、卸下保留耐久=" + removalArmorIntact);
+			require("life-death-expiry-keeps-armor-durability", expiryArmorIntact);
+			require("life-death-removal-keeps-armor-durability", removalArmorIntact);
 			boolean removalKilled = removalArmed && player.isDeadOrDying()
 					&& com.summy.reliquary.effect.PlayerFlags.lifeDeathCooldownPending(player)
 					&& !com.summy.reliquary.effect.PlayerFlags.isDeathForm(player);
@@ -5229,7 +5275,7 @@ public final class ForgeDevCheck {
 					&& barrier && projectileIndexOk;
 			unequip(player, ReliquarySlots.COVENANT);
 
-			// 神圣裁决：目标最大生命 100 → 固定 5 点；攻击强度未满时不追加。
+			// 神圣裁决：目标最大生命 100 时低于攻击者生命上限，默认追加 4 点。
 			equipAt(player, ReliquarySlots.COVENANT, 0, SummyReliquary.SACRED_VERDICT.get());
 			Zombie verdictTarget = spawnTestZombie(player, 3.0D);
 			cleanup.add(verdictTarget);
@@ -5267,6 +5313,28 @@ public final class ForgeDevCheck {
 							verdictTarget, verdictLandingSource, 10.0F));
 			com.summy.reliquary.effect.SacredVerdict.tickServer(player.getServer());
 			float verdictBonus = verdictBefore - verdictTarget.getHealth();
+			// 高血目标受攻击者生命上限约束，命中后改变攻击者生命不会改写已确认的附伤。
+			var verdictPlayerHealth = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+			var verdictTargetHealth = verdictTarget.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+			double verdictPlayerBase = verdictPlayerHealth.getBaseValue();
+			float cappedVerdictBonus;
+			float verdictCapAtHit;
+			try {
+				verdictPlayerHealth.setBaseValue(10.0D);
+				verdictTargetHealth.setBaseValue(1000.0D);
+				verdictTarget.setHealth(1000.0F);
+				verdictTarget.invulnerableTime = 0;
+				verdictCapAtHit = 1.5F * player.getMaxHealth();
+				com.summy.reliquary.effect.SacredVerdict.clearDebounceForTest();
+				com.summy.reliquary.effect.SacredVerdict.confirmForTest(player, verdictTarget, verdictSource, true);
+				verdictPlayerHealth.setBaseValue(20.0D);
+				com.summy.reliquary.effect.SacredVerdict.tickServer(player.getServer());
+				cappedVerdictBonus = 1000.0F - verdictTarget.getHealth();
+			} finally {
+				verdictPlayerHealth.setBaseValue(verdictPlayerBase);
+				verdictTargetHealth.setBaseValue(100.0D);
+			}
+			log(String.format("裁决附伤生命上限：命中前上限 %.2f，实际 %.2f", verdictCapAtHit, cappedVerdictBonus));
 			com.summy.reliquary.effect.SacredVerdict.clearDebounceForTest();
 			verdictTarget.setHealth(100.0F);
 			verdictTarget.invulnerableTime = 0;
@@ -5404,13 +5472,14 @@ public final class ForgeDevCheck {
 							.edgeParticleCount(24, 5.0D, 3.0D) == 24
 					&& com.summy.reliquary.effect.DivineIntervention
 							.edgeParticleCount(8, 8.0D, 5.0D) == 39;
-			boolean sacredOk = Math.abs(verdictBonus - 5.0F) < 0.05F
+			boolean sacredOk = Math.abs(verdictBonus - 4.0F) < 0.05F
+					&& Math.abs(cappedVerdictBonus - verdictCapAtHit) < 0.05F
 					&& sacredMarkerExtendedOk && sacredMarkerRestored
 					&& sacredMarkerDeathCleared && sacredStaleMarkerCleared
 					&& coneParticleGeometry
 					&& duplicateCandidates == 1
-					&& Math.abs(duplicateVerdictBonus - 5.0F) < 0.05F
-					&& Math.abs(mergedVerdictBonus - 5.0F) < 0.05F
+					&& Math.abs(duplicateVerdictBonus - 4.0F) < 0.05F
+					&& Math.abs(mergedVerdictBonus - 4.0F) < 0.05F
 					&& differentDirectEntities
 					&& Math.abs(unchargedBonus) < 1.0E-4F
 					&& debounceWindowOk && duplicateCastBlocked
@@ -5670,10 +5739,11 @@ public final class ForgeDevCheck {
 			boolean hexRangedApplied = com.summy.reliquary.effect.HexSeal.marked(hexB);
 			boolean hexTriggerScopeOk = hexMeleeApplied && hexRangedApplied;
 			hexArrow.discard();
-			com.summy.reliquary.effect.HexSeal.removeOwner(player);
 			com.summy.reliquary.effect.HexSeal.setForcedProcForTest(null);
-			com.summy.reliquary.effect.HexSeal.applyMarkForTest(hexA, player.getUUID(), 200);
-			com.summy.reliquary.effect.HexSeal.applyMarkForTest(hexB, player.getUUID(), 200);
+			int hexLongerDuration = com.summy.reliquary.effect.HexSeal.remainingTicks(hexA);
+			com.summy.reliquary.effect.HexSeal.applyMarkForTest(hexA, hexLongerDuration - 1);
+			boolean hexLongerDurationKept =
+					com.summy.reliquary.effect.HexSeal.remainingTicks(hexA) == hexLongerDuration;
 			net.minecraft.world.effect.MobEffectInstance hexMarker =
 					hexA.getEffect(SummyReliquary.HEX_SEAL_EFFECT.get());
 			boolean hexMarkerOk = hexMarker != null
@@ -5698,13 +5768,13 @@ public final class ForgeDevCheck {
 			cleanup.add(hexSpreadSource);
 			cleanup.add(hexSpreadTarget);
 			com.summy.reliquary.effect.HexSeal.applyMarkForTest(
-					hexSpreadSource, player.getUUID(), 400);
+					hexSpreadSource, 400);
 			com.summy.reliquary.effect.HexSeal.onDeath(hexSpreadSource);
 			boolean playerSpreadExcluded = !player.hasEffect(SummyReliquary.HEX_SEAL_EFFECT.get());
 			boolean mobSpreadApplied = hexSpreadTarget.hasEffect(SummyReliquary.HEX_SEAL_EFFECT.get());
-			com.summy.reliquary.effect.HexSeal.removeOwner(player);
-			boolean hexOwnerRemovalCleared = !hexA.hasEffect(SummyReliquary.HEX_SEAL_EFFECT.get())
-					&& !hexB.hasEffect(SummyReliquary.HEX_SEAL_EFFECT.get());
+			com.summy.reliquary.effect.HexSeal.clear();
+			com.summy.reliquary.effect.HexSeal.reconcileMarker(hexB);
+			com.summy.reliquary.effect.HexSeal.reconcileMarker(hexSpreadTarget);
 			hexA.addEffect(new net.minecraft.world.effect.MobEffectInstance(
 					SummyReliquary.HEX_SEAL_EFFECT.get(), 200, 0, false, false, true));
 			com.summy.reliquary.effect.HexSeal.reconcileMarker(hexA);
@@ -5715,10 +5785,11 @@ public final class ForgeDevCheck {
 			boolean hexDeathCleared = !hexA.hasEffect(SummyReliquary.HEX_SEAL_EFFECT.get());
 			boolean hexVisualOk = hexTriggerScopeOk && hexMarkerOk && hexMarkerRestored
 					&& playerSpreadExcluded && mobSpreadApplied
-					&& hexOwnerRemovalCleared && hexStaleMarkerCleared && hexDeathCleared;
+					&& hexLongerDurationKept && hexStaleMarkerCleared && hexDeathCleared;
 			unequip(player, ReliquarySlots.COVENANT);
 
 			boolean acquisitionOk = checkCovenantAcquisition(player);
+			checkHexTransferRangeAndWinner(player);
 			double verdictDefault = com.summy.reliquary.config.ReliquaryConfig
 					.sacredVerdictBonusDamagePercent();
 			double debtThresholdDefault = com.summy.reliquary.config.ReliquaryConfig
@@ -5728,12 +5799,12 @@ public final class ForgeDevCheck {
 			int covenantChance = com.summy.reliquary.config.ReliquaryConfig.covenantLootChancePercent();
 			int covenantPity = com.summy.reliquary.config.ReliquaryConfig.covenantPityChests();
 			String protocol = com.summy.reliquary.net.ReliquaryNetworking.protocolVersion();
-			boolean config = Math.abs(verdictDefault - 5.0D) < 1.0E-6D
+			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
 					&& "19".equals(protocol);
 			if (!config) {
-				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 5）、血债阈值=%.2f（应 1）、"
+				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
 								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 19）",
 						verdictDefault, debtThresholdDefault, covenantEnabled,
 						covenantChance, covenantPity, protocol));
@@ -5761,8 +5832,8 @@ public final class ForgeDevCheck {
 							+ "高速拦截（24 格无屏障存活=%s、有屏障敌箭删除=%s、玩家箭穿越=%s）；"
 							+ "穿盾增伤事件 0/1/2 次=%.2f/%.2f/%.2f（应 %.2f/%.2f/%.2f）/"
 							+ "完整管线生命损失 %.2f（应 %.2f）/增伤校验=%s/索引=%s → %s；"
-							+ "神圣裁决附伤 %.2f（应 5）/重复候选 %d（应 1）/重复附伤 %.2f（应 5）/"
-							+ "批次合并附伤 %.2f（应 5）/不同直接实体候选=%s/重复施法=%s/爆炸伤害 %.2f（应 21）/"
+							+ "神圣裁决附伤 %.2f（应 4）/重复候选 %d（应 1）/重复附伤 %.2f（应 4）/"
+							+ "批次合并附伤 %.2f（应 4）/不同直接实体候选=%s/重复施法=%s/爆炸伤害 %.2f（应 21）/"
 							+ "未满攻击强度附伤 %.2f（应 0）/状态图标定义=%s（共 %d 个）/锥形采样=%s → %s；"
 							+ "血债祭坛落地 %.1f（应 5）/护甲后即时 %.1f + 债务 %.1f（应 2.4 + 2.4）/"
 							+ "保护后即时 %.1f + 债务 %.1f（应 1.44 + 1.44）/"
@@ -5805,6 +5876,7 @@ public final class ForgeDevCheck {
 			require("covenant-life-death", lifeAllOk && smoothProgress && reachedAwaitingTimer
 					&& reviveOk && bossRevive && expiryOk && directDeathRespawnOk && expiredCleared && lifeEnds);
 			require("covenant-blood-debt", debtOk);
+			require("covenant-sacred-verdict", sacredOk && config);
 			log("COVENANT_STATE registered=" + (registered && covenantSlots == 1)
 					+ " resources=" + (resources && dataResources && sourceClassification && verdictSeTag)
 					+ " tooltip=" + (tooltipArguments && markerEffectDefinitions)
@@ -5856,6 +5928,78 @@ public final class ForgeDevCheck {
 	}
 
 	/** 2.3：誓约五件的无阵营中立掉落、分线池、去重、保底、补记与补铸门禁。 */
+	private static void checkHexTransferRangeAndWinner(ServerPlayer player) {
+		var level = player.serverLevel();
+		var hex = new java.util.ArrayList<LivingEntity>();
+		var arrow = new net.minecraft.world.entity.projectile.Arrow(level, player);
+		float playerHealth = player.getHealth();
+		float playerAbsorption = player.getAbsorptionAmount();
+		com.summy.reliquary.effect.HexSeal.clear();
+		try {
+			// 两个命中范围只部分重叠。先登记东侧弱击，再让另一来源先登记并列最高额。
+			double[] offsets = {3.0D, 21.0D, 22.0D, 6.0D, 14.0D, -9.0D, -9.25D};
+			for (double offset : offsets) {
+				var target = spawnTestMobAt(player, 0.0D, EntityType.COW);
+				if (target == null) {
+					throw new IllegalStateException("无法生成厄咒范围测试目标");
+				}
+				hex.add(target);
+				target.setNoAi(true);
+				target.setPos(player.getX() + offset, player.getY(), player.getZ());
+				makeToughTestTarget(target);
+				com.summy.reliquary.effect.HexSeal.applyMarkForTest(target, 200);
+			}
+			com.summy.reliquary.effect.HexSeal.applyMarkForTest(player, 200);
+			LivingEntity west = hex.get(0);
+			LivingEntity east = hex.get(1);
+			LivingEntity eastFirstMaximum = hex.get(2);
+			west.hurt(level.damageSources().magic(), 5.0F);
+			east.hurt(level.damageSources().magic(), 1.0F);
+			eastFirstMaximum.hurt(level.damageSources().arrow(arrow, player), 10.0F);
+			east.invulnerableTime = 0;
+			east.hurt(level.damageSources().mobAttack(west), 10.0F);
+			com.summy.reliquary.effect.HexSeal.tickServer(player.getServer());
+
+			LivingEntity westOnly = hex.get(3);
+			LivingEntity overlap = hex.get(4);
+			DamageSource westSource = westOnly.getLastDamageSource();
+			DamageSource winner = overlap.getLastDamageSource();
+			require("厄咒统一池按接收者取范围内最高一笔",
+					Math.abs(westOnly.getHealth() - 36.25F) < 0.1F
+							&& Math.abs(overlap.getHealth() - 32.5F) < 0.1F);
+			require("厄咒转移 12 格内含边界，边界之外不传递",
+					Math.abs(hex.get(5).getHealth() - 36.25F) < 0.1F
+							&& Math.abs(hex.get(6).getHealth() - 40.0F) < 0.1F);
+			require("厄咒同额保留先登记的伤害及其直接实体，环境来源无玩家",
+					winner != null && winner.getEntity() == player && winner.getDirectEntity() == arrow
+							&& westSource != null && westSource.getEntity() == null
+							&& westSource.getDirectEntity() == null);
+			require("厄咒默认只给玩家施加承伤增幅",
+					!ReliquaryConfig.hexSealPlayersReceiveTransferDamage()
+							&& player.getHealth() == playerHealth
+							&& player.getAbsorptionAmount() == playerAbsorption);
+			// 受击者同刻移动时，弱击仍可传播给强击未覆盖的接收者。
+			west.setPos(player.getX() - 10.0D, player.getY(), player.getZ());
+			west.invulnerableTime = 0;
+			west.hurt(level.damageSources().magic(), 2.0F);
+			west.setPos(player.getX() + 3.0D, player.getY(), player.getZ());
+			west.invulnerableTime = 0;
+			west.hurt(level.damageSources().magic(), 8.0F);
+			com.summy.reliquary.effect.HexSeal.tickServer(player.getServer());
+			require("厄咒同目标移位后的各次命中保留各自传播范围",
+					Math.abs(hex.get(6).getHealth() - 38.5F) < 0.1F);
+			west.invulnerableTime = 20;
+			boolean blocked = !west.hurt(level.damageSources().magic(), 2.0F);
+			require("原版受击冷却拒绝的攻击不登记厄咒转移",
+					blocked && com.summy.reliquary.effect.HexSeal.pendingTransferCountForTest() == 0);
+		} finally {
+			com.summy.reliquary.effect.HexSeal.clear();
+			com.summy.reliquary.effect.HexSeal.reconcileMarker(player);
+			arrow.discard();
+			hex.forEach(LivingEntity::discard);
+		}
+	}
+
 	private static boolean checkCovenantAcquisition(ServerPlayer player) {
 		boolean oldAngel = com.summy.reliquary.effect.PlayerFlags.hasAngel(player);
 		boolean oldDemon = com.summy.reliquary.effect.PlayerFlags.isDemon(player);
@@ -6296,9 +6440,9 @@ public final class ForgeDevCheck {
 				hexVictim.setNoAi(true);
 				hexVictim.setHealth(2.0F);
 				com.summy.reliquary.effect.HexSeal.applyMarkForTest(
-						hexSource, player.getUUID(), 200);
+						hexSource, 200);
 				com.summy.reliquary.effect.HexSeal.applyMarkForTest(
-						hexVictim, player.getUUID(), 200);
+						hexVictim, 200);
 				LivingHurtEvent sourceHurt = new LivingHurtEvent(hexSource,
 						level.damageSources().playerAttack(player), 10.0F);
 				com.summy.reliquary.effect.HexSeal.onIncomingHurt(sourceHurt);
@@ -6325,7 +6469,6 @@ public final class ForgeDevCheck {
 			}
 		} finally {
 			com.summy.reliquary.loot.HumbleingBundleLoot.setForcedKillSuccessForTest(null);
-			com.summy.reliquary.effect.HexSeal.removeOwner(player);
 			com.summy.reliquary.effect.HexSeal.clear();
 			if (hexSource != null) {
 				hexSource.discard();
@@ -6588,7 +6731,9 @@ public final class ForgeDevCheck {
 						com.summy.reliquary.config.ReliquaryConfig.sacredVerdictProcTicks() / 20)
 				&& covenantArgs(verdict, 2,
 						com.summy.reliquary.item.ReliquaryTooltips.number(
-								com.summy.reliquary.config.ReliquaryConfig.sacredVerdictBonusDamagePercent()))
+							com.summy.reliquary.config.ReliquaryConfig.sacredVerdictBonusDamagePercent()),
+					com.summy.reliquary.item.ReliquaryTooltips.number(
+							com.summy.reliquary.config.ReliquaryConfig.sacredVerdictBonusPlayerHealthPercent()))
 				&& covenantArgs(verdict, 3,
 						com.summy.reliquary.item.ReliquaryTooltips.number(
 								com.summy.reliquary.config.ReliquaryConfig.sacredVerdictCastRadius()),
@@ -6629,7 +6774,9 @@ public final class ForgeDevCheck {
 						com.summy.reliquary.item.ReliquaryTooltips.number(
 								com.summy.reliquary.config.ReliquaryConfig.hexSealDamageTakenPercent()),
 						com.summy.reliquary.item.ReliquaryTooltips.number(
-								com.summy.reliquary.config.ReliquaryConfig.hexSealTransferPercent()))
+							com.summy.reliquary.config.ReliquaryConfig.hexSealTransferPercent()),
+					com.summy.reliquary.item.ReliquaryTooltips.number(
+							com.summy.reliquary.config.ReliquaryConfig.hexSealTransferRadius()))
 				&& covenantArgs(hex, 4,
 						com.summy.reliquary.item.ReliquaryTooltips.number(
 								com.summy.reliquary.config.ReliquaryConfig.hexSealSpreadRadius()))
@@ -9705,9 +9852,9 @@ public final class ForgeDevCheck {
 			hexTarget.setNoAi(true);
 			hexTarget.setHealth(100.0F);
 			com.summy.reliquary.effect.HexSeal.applyMarkForTest(
-					hexSource, player.getUUID(), 200);
+					hexSource, 200);
 			com.summy.reliquary.effect.HexSeal.applyMarkForTest(
-					hexTarget, player.getUUID(), 200);
+					hexTarget, 200);
 			Vec3 hexVelocity = new Vec3(0.21D, -0.13D, 0.34D);
 			hexTarget.setDeltaMovement(hexVelocity);
 			float hexHealthBefore = hexTarget.getHealth();
@@ -13417,13 +13564,13 @@ public final class ForgeDevCheck {
 				&& frameOf(server, "reliquary").equals("task")
 				&& translated("advancements.summy-reliquary.reliquary.title");
 		boolean sinnerReparented = parentOf(server, "sinner").equals("reliquary");
-		// 既有 10 条：前置链一个都没动（只把根挂到新根下面）
+		// 校验既有进度的父节点，「无罪之人」直接挂在模组根节点下。
 		boolean legacyParents = parentOf(server, "sinner").equals("reliquary")
 				&& parentOf(server, "pure").equals("sinner")
 				// 1.6.10：「三位一体」的前置改为「荫蔽」
 				&& parentOf(server, "trinity").equals("shade")
 				&& parentOf(server, "revelation").equals("trinity")
-				&& parentOf(server, "sinless").equals("sinner")
+				&& parentOf(server, "sinless").equals("reliquary")
 				&& parentOf(server, "flawless").equals("sinner")
 				&& parentOf(server, "unforgivable").equals("sinner")
 				&& parentOf(server, "bread_and_fish").equals("pure")
@@ -13499,7 +13646,7 @@ public final class ForgeDevCheck {
 		log("成就页（1.6.9）：新根「" + Component.translatable("advancements.summy-reliquary.reliquary.title")
 						.getString() + "」图标=" + advancementIcon(server, "reliquary") + "（应 duality_stat）、"
 				+ "sinner 挂到新根=" + sinnerReparented + "（应 true）、根自身=" + root + "（应 true）；"
-				+ "既有 10 条前置未动=" + legacyParents + "（应 true）");
+				+ "既有进度父节点正确=" + legacyParents + "（应 true）");
 		log("恶魔线 9 条成就：表格（前置/frame/隐藏/图标/描述色）全对=" + tableOk + "（应 true"
 				+ (wrong.length() == 0 ? "" : "，异常：" + wrong.toString().trim()) + "）、中英文案齐全="
 				+ langOk + "（应 true）；本模组成就总数=" + total

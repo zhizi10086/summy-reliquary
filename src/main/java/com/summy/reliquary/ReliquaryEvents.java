@@ -26,6 +26,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -103,9 +104,8 @@ public final class ReliquaryEvents {
 		com.summy.reliquary.effect.HolyLightEffect.tickServer(server);
 		// 圣心：箭矢追踪（以箭矢为中心找最近的敌对生物）
 		com.summy.reliquary.effect.SacredHeart.tick(server);
-		// 誓约：神圣干预屏障 / 厄咒转移在本 tick 末统一结算
+		// 誓约：推进神圣干预屏障与神圣裁决。
 		com.summy.reliquary.effect.DivineIntervention.tickServer(server);
-		com.summy.reliquary.effect.HexSeal.tickServer(server);
 		com.summy.reliquary.effect.SacredVerdict.tickServer(server);
 		// 玄秘魔眼（1.6.10 联动）：清理过期的"恐惧移速归零"
 		com.summy.reliquary.effect.OccultEye.tickServer(server);
@@ -114,6 +114,14 @@ public final class ReliquaryEvents {
 		// 神性：8 格光环审判（内部按每秒结算）
 		com.summy.reliquary.effect.Godhead.tickAura(server);
 		AttributeManager.tickServer(server);
+	}
+
+	/** 在服务端 tick 末收齐本刻厄咒命中，再按接收者结算。 */
+	@SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+	public static void settleHexTransfers(TickEvent.ServerTickEvent event) {
+		if (event.phase == TickEvent.Phase.END) {
+			com.summy.reliquary.effect.HexSeal.tickServer(event.getServer());
+		}
 	}
 
 	/** 服务端停止时清掉活动光束与登记，避免残留到下一个存档 */
@@ -286,7 +294,10 @@ public final class ReliquaryEvents {
 		if (!(event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit)) {
 			return;
 		}
-		if (!(hit.getEntity() instanceof LivingEntity target) || target == arrow.getOwner()) {
+		Entity collided = hit.getEntity();
+		// 碰撞事件给出龙部件，追踪候选使用父龙的 UUID。
+		Entity target = collided instanceof EnderDragonPart part ? part.getParent() : collided;
+		if (!(target instanceof LivingEntity) || target == arrow.getOwner()) {
 			return;
 		}
 		com.summy.reliquary.effect.SacredHeart.recordHit(arrow, target);
@@ -563,7 +574,6 @@ public final class ReliquaryEvents {
 			com.summy.reliquary.effect.LifeDeath.forget(player);
 			com.summy.reliquary.effect.DivineIntervention.forget(player);
 			com.summy.reliquary.effect.BloodDebtAltar.forget(player);
-			com.summy.reliquary.effect.HexSeal.removeOwner(player);
 			com.summy.reliquary.effect.CombatTuning.forget(player);
 			com.summy.reliquary.effect.CombatTuning.onLoggedOut(player);
 			// 1.6.4：还原可能残留的"临时并入吸收值"，并清掉挂起记录

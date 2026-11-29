@@ -1,5 +1,5 @@
 {
-  "parent": "summy-reliquary:sinner",
+  "parent": "summy-reliquary:reliquary",
   "display": {
     "icon": {
       "item": "summy-reliquary:error"

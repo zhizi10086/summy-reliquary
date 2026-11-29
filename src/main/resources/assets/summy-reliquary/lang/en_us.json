@@ -664,7 +664,7 @@
   "item.summy-reliquary.sacred_verdict.desc.1": "Sin is laid bare,",
   "item.summy-reliquary.sacred_verdict.desc.2": "and judgment follows.",
   "item.summy-reliquary.sacred_verdict.shift.1": "Attacks have a %s%% chance to apply Sacred Verdict for %s s.",
-  "item.summy-reliquary.sacred_verdict.shift.2": "A target marked by Sacred Verdict takes additional true damage equal to %s%% of its max health when attacked.",
+  "item.summy-reliquary.sacred_verdict.shift.2": "A qualifying hit deals extra true damage equal to %s%% of the marked target's max health, capped at %s%% of the attacker's max health.",
   "item.summy-reliquary.sacred_verdict.shift.3": "Press R to detonate a holy blast at the crosshair with a %s-block radius, dealing %s damage and applying Sacred Verdict for %s s.",
   "item.summy-reliquary.sacred_verdict.shift.4": "Cooldown|%s s",
   "item.summy-reliquary.sacred_verdict.fail.no_target": "No valid target ahead of the crosshair.",
@@ -685,7 +685,7 @@
   "item.summy-reliquary.hex_seal.desc.2": "and the curse will never leave.",
   "item.summy-reliquary.hex_seal.shift.1": "Your normal damage has a %s%% chance to Hex the target for %s s.",
   "item.summy-reliquary.hex_seal.shift.2": "Press R to Hex enemies within a %s° cone up to %s blocks ahead for %s s.",
-  "item.summy-reliquary.hex_seal.shift.3": "Hexed targets take %s%% more damage. %s%% of damage taken spreads as true damage to other Hexed targets; only the highest hit in the same tick applies.",
+  "item.summy-reliquary.hex_seal.shift.3": "Hexed targets take %s%% more damage. %s%% of each hit spreads to other Hexed targets within %s blocks. Each recipient takes only the largest transfer per tick.",
   "item.summy-reliquary.hex_seal.shift.4": "When a Hexed non-player creature dies, half of its remaining Hex time spreads to other non-player creatures within %s blocks.",
   "item.summy-reliquary.hex_seal.shift.5": "Cooldown|%s s",
 
@@ -714,7 +714,7 @@
   "jei.summy-reliquary.pentagram.2": "After wearing it for a total of %s seconds, watch chat for an invitation to a demonic deal.",
   "jei.summy-reliquary.pentagram.3": "Once invited, follow the prompt to the required location, then hold right-click with the Pentagram to complete the deal.",
   "jei.summy-reliquary.pentagram.4": "Signing grants the Demon Brand and the Pact, while Holy Light, Salvation, the Holy Mantle, and the three Spirit Altar pieces are removed.",
-  "jei.summy-reliquary.pentagram.5": "The deal permanently closes after obtaining Revelation or completing Sin Renounced, and cannot be signed while wearing the Sacred Heart.",
+  "jei.summy-reliquary.pentagram.5": "Obtaining Revelation or completing The Sinless closes the demon deal. You also cannot sign while wearing the Sacred Heart.",
 
   "jei.summy-reliquary.act_of_contrition.1": "The Act of Contrition only works while you bear the Demon Brand and have not used it before.",
   "jei.summy-reliquary.act_of_contrition.2": "It must be used in the Overworld at the correct location; chat explains any missing condition if the position is wrong.",
@@ -725,7 +725,7 @@
   "jei.summy-reliquary.genesis.1": "The first time you obtain Godhead or Abaddon, you receive one Genesis; there is no other survival source.",
   "jei.summy-reliquary.genesis.2": "Right-clicking only opens a confirmation. The reset is irreversible after clicking Yes in chat.",
   "jei.summy-reliquary.genesis.3": "Genesis clears this mod's progress, including sins, both faction routes, the Pact, Evil, Revelation, materials, and accessories, then teleports you to your respawn point.",
-  "jei.summy-reliquary.genesis.4": "Advancements and the Sin Renounced identity lock are preserved, and a Halo and Source of Sins are granted again.",
+  "jei.summy-reliquary.genesis.4": "Genesis revokes The Sinless and unlocks equipping the Source of Sins. All other advancements are preserved. You receive a new Halo and Source of Sins.",
   "jei.summy-reliquary.genesis.5": "Each player can use Genesis only once, even if another Genesis is later obtained from the other route.",
 
   "jei.summy-reliquary.golden_razor.1": "Right-click to throw the Golden Razor without consuming it; the cooldown is %s seconds.",
