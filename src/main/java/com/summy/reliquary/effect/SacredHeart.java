@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.phys.Vec3;
@@ -121,10 +123,11 @@ public final class SacredHeart {
 				if (target != null) {
 					// 1.8.6：停滞检测 —— 连续 STALL_TICKS 没有变近就转入追猎态（直接朝目标）
 					seen.add(arrow.getUUID());
-					double distance = arrow.position().distanceTo(target.getEyePosition());
+					Vec3 aim = aimPoint(target);
+					double distance = arrow.position().distanceTo(aim);
 					StallState state = advanceStall(STALL.getOrDefault(arrow.getUUID(), INITIAL), distance);
 					STALL.put(arrow.getUUID(), state);
-					steer(arrow, target, strengthFor(state));
+					steer(arrow, aim, strengthFor(state));
 				} else {
 					// 没有目标就不再保留状态（下次重新锁定从零开始）
 					STALL.remove(arrow.getUUID());
@@ -203,14 +206,26 @@ public final class SacredHeart {
 		return hits == null ? 0 : hits.size();
 	}
 
+	/** 龙本体眼位在躯干碰撞箱之外，追踪时使用当前躯干中心。 */
+	private static Vec3 aimPoint(LivingEntity target) {
+		if (target instanceof EnderDragon dragon) {
+			for (EnderDragonPart part : dragon.getSubEntities()) {
+				if ("body".equals(part.name)) {
+					return part.getBoundingBox().getCenter();
+				}
+			}
+		}
+		return target.getEyePosition();
+	}
+
 	/** 朝目标偏转：保持速率，只改方向（1.8.6：偏转强度由停滞状态决定） */
-	private static void steer(AbstractArrow arrow, LivingEntity target, double strength) {
+	private static void steer(AbstractArrow arrow, Vec3 aim, double strength) {
 		Vec3 velocity = arrow.getDeltaMovement();
 		double speed = velocity.length();
 		if (speed < MIN_SPEED) {
 			return;
 		}
-		Vec3 direction = target.getEyePosition().subtract(arrow.position()).normalize();
+		Vec3 direction = aim.subtract(arrow.position()).normalize();
 		// 1.8.3：已经基本对准就不再改写 —— 省掉每 tick 的速度写入与 hurtMarked 同步
 		double cos = Math.max(-1.0D, Math.min(1.0D, velocity.normalize().dot(direction)));
 		if (Math.acos(cos) < MIN_TURN_ANGLE) {
@@ -281,7 +296,7 @@ public final class SacredHeart {
 
 	/** 自检用：单次偏转（把逻辑暴露出来，便于直接断言方向） */
 	public static void steerForTest(AbstractArrow arrow, LivingEntity target) {
-		steer(arrow, target, HOMING_STRENGTH);
+		steer(arrow, aimPoint(target), HOMING_STRENGTH);
 	}
 
 	/** 自检用：最近的敌对生物（半径内） */

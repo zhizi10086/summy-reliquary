@@ -110,6 +110,7 @@ public final class ReliquaryConfig {
 	private static final ModConfigSpec.DoubleValue SACRED_VERDICT_CAST_DAMAGE;
 	private static final ModConfigSpec.IntValue SACRED_VERDICT_CAST_MARK_SECONDS;
 	private static final ModConfigSpec.DoubleValue SACRED_VERDICT_BONUS_PERCENT;
+	private static final ModConfigSpec.DoubleValue SACRED_VERDICT_BONUS_PLAYER_HEALTH_PERCENT;
 	private static final ModConfigSpec.IntValue SACRED_VERDICT_COOLDOWN_SECONDS;
 	private static final ModConfigSpec.BooleanValue ENABLE_BLOOD_DEBT_ALTAR;
 	private static final ModConfigSpec.DoubleValue BLOOD_DEBT_REDUCTION_PERCENT;
@@ -129,6 +130,8 @@ public final class ReliquaryConfig {
 	private static final ModConfigSpec.IntValue HEX_SEAL_CAST_SECONDS;
 	private static final ModConfigSpec.DoubleValue HEX_SEAL_DAMAGE_TAKEN_PERCENT;
 	private static final ModConfigSpec.DoubleValue HEX_SEAL_TRANSFER_PERCENT;
+	private static final ModConfigSpec.DoubleValue HEX_SEAL_TRANSFER_RADIUS;
+	private static final ModConfigSpec.BooleanValue HEX_SEAL_PLAYERS_RECEIVE_TRANSFER_DAMAGE;
 	private static final ModConfigSpec.DoubleValue HEX_SEAL_SPREAD_RADIUS;
 	private static final ModConfigSpec.IntValue HEX_SEAL_COOLDOWN_SECONDS;
 	private static final ModConfigSpec.BooleanValue ENABLE_COVENANT_ACQUISITION;
@@ -707,8 +710,10 @@ public final class ReliquaryConfig {
 				.defineInRange("cast_damage", 21.0D, 0.0D, 100000.0D);
 		SACRED_VERDICT_CAST_MARK_SECONDS = builder.comment("主动施加的裁决持续秒数")
 				.defineInRange("cast_mark_seconds", 21, 1, 600);
-		SACRED_VERDICT_BONUS_PERCENT = builder.comment("裁决附伤：目标最大生命的百分比")
-				.defineInRange("bonus_damage_percent", 5.0D, 0.0D, 1000.0D);
+		SACRED_VERDICT_BONUS_PERCENT = builder.comment("按目标最大生命计算的裁决附伤比例（%）")
+				.defineInRange("bonus_damage_percent", 4.0D, 0.0D, 1000.0D);
+		SACRED_VERDICT_BONUS_PLAYER_HEALTH_PERCENT = builder.comment("裁决附伤上限，按攻击者最大生命的百分比计算")
+				.defineInRange("bonus_player_max_health_percent", 150.0D, 0.0D, 1000.0D);
 		SACRED_VERDICT_COOLDOWN_SECONDS = builder.comment("冷却秒数")
 				.defineInRange("cooldown_seconds", 60, 0, 3600);
 		builder.pop();
@@ -749,8 +754,12 @@ public final class ReliquaryConfig {
 				.defineInRange("cast_seconds", 30, 1, 600);
 		HEX_SEAL_DAMAGE_TAKEN_PERCENT = builder.comment("诅咒目标的受伤加成（百分比）")
 				.defineInRange("damage_taken_percent", 50.0D, 0.0D, 10000.0D);
-		HEX_SEAL_TRANSFER_PERCENT = builder.comment("伤害转移比例（每个其他受诅咒单位各吃，百分比）")
+		HEX_SEAL_TRANSFER_PERCENT = builder.comment("每名接收者承受的转移伤害比例（%）")
 				.defineInRange("transfer_percent", 50.0D, 0.0D, 1000.0D);
+		HEX_SEAL_TRANSFER_RADIUS = builder.comment("伤害从受击目标向外转移的范围（格）")
+				.defineInRange("transfer_radius", 12.0D, 0.0D, 128.0D);
+		HEX_SEAL_PLAYERS_RECEIVE_TRANSFER_DAMAGE = builder.comment("允许受诅咒的玩家承受转移伤害")
+				.define("players_receive_transfer_damage", false);
 		HEX_SEAL_SPREAD_RADIUS = builder.comment("诅咒目标死亡时的传播半径（格）")
 				.defineInRange("spread_radius", 6.0D, 0.5D, 64.0D);
 		HEX_SEAL_COOLDOWN_SECONDS = builder.comment("主动冷却秒数")
@@ -1673,7 +1682,11 @@ public final class ReliquaryConfig {
 	}
 
 	public static double sacredVerdictBonusDamagePercent() {
-		return doubleOr(SACRED_VERDICT_BONUS_PERCENT, 5.0D);
+		return doubleOr(SACRED_VERDICT_BONUS_PERCENT, 4.0D);
+	}
+
+	public static double sacredVerdictBonusPlayerHealthPercent() {
+		return doubleOr(SACRED_VERDICT_BONUS_PLAYER_HEALTH_PERCENT, 150.0D);
 	}
 
 	public static int sacredVerdictCooldownSeconds() {
@@ -1766,6 +1779,14 @@ public final class ReliquaryConfig {
 
 	public static double hexSealTransferPercent() {
 		return doubleOr(HEX_SEAL_TRANSFER_PERCENT, 50.0D);
+	}
+
+	public static double hexSealTransferRadius() {
+		return doubleOr(HEX_SEAL_TRANSFER_RADIUS, 12.0D);
+	}
+
+	public static boolean hexSealPlayersReceiveTransferDamage() {
+		return boolOr(HEX_SEAL_PLAYERS_RECEIVE_TRANSFER_DAMAGE, false);
 	}
 
 	public static double hexSealSpreadRadius() {

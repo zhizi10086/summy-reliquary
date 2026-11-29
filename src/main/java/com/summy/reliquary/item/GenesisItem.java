@@ -43,7 +43,7 @@ import java.util.UUID;
  *     <li><b>使用条件</b>：天使标记 **或** 恶魔侧任一标记（当前恶魔 / 曾签约）；</li>
  *     <li><b>重置内容</b>：七罪三态与进度、「天使 / 恶魔」两侧标记与整条恶魔线（契约 / 邪恶度 /
  *     解锁位图 / 签约记录）、启示属性、派生数值全部重置，删除本模组全部物品并重发光环 + 七罪之源；
- *     **进度（成就）一律不动** —— 所以「纯洁之人 → 天使标记」与「无罪之人 → 放弃一切」会被每秒自愈补回。</li>
+ *     撤销「无罪之人」成就并解除七罪之源的佩戴锁，保留其他成就。</li>
  * </ul>
  */
 public class GenesisItem extends Item {
@@ -245,7 +245,7 @@ public class GenesisItem extends Item {
 	}
 
 	/**
-	 * 点「是」：只有确认有效 + 有天使标记 + 尚未用过才会执行重置。
+	 * 点「是」：只有确认有效、符合路线资格且尚未用过才会执行重置。
 	 *
 	 * @return true 表示真的执行了（并已发好提示）
 	 */
@@ -304,8 +304,13 @@ public class GenesisItem extends Item {
 			SinManager.setState(player, sin, SinManager.SinState.UNACTIVATED);
 		}
 		SinProgress.reset(player);
-		// ② 清天使侧标记（**不动 sin_renounced**：无罪之人的锁按需求保持，
-		//   而且它会被 SinChallenges.selfHeal 每秒补回；这里清掉只会留下 1 秒的空窗）
+		// ② 清天使侧标记、无罪之人的佩戴锁及末影龙裁决。
+		// 先撤销无罪之人成就，避免登录或每秒自愈从旧进度重新写入佩戴锁。
+		var sinless = player.serverLevel().getServer().getAdvancements().get(SummyReliquary.id("sinless"));
+		if (sinless != null) {
+			player.getAdvancements().revoke(sinless, "event");
+		}
+		PlayerFlags.setSinRenounced(player, false);
 		PlayerFlags.setAngel(player, false);
 		PlayerFlags.setStarGranted(player, false);
 		PlayerFlags.setDaggerGranted(player, false);
@@ -377,7 +382,7 @@ public class GenesisItem extends Item {
 				player.drop(gift, false);
 			}
 		}
-		// ⑨ 进度（成就）**一律保留**（1.6.10 起不再撤销 10 条成就）
+		// ⑨ 重算属性并同步重置后的玩家状态
 		com.summy.reliquary.effect.AttributeManager.apply(player);
 		com.summy.reliquary.effect.RevelationTracker.sync(player);
 		com.summy.reliquary.effect.AngelRoster.refresh(player.getServer());

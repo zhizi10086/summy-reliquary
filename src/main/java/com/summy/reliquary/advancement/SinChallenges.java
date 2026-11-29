@@ -23,7 +23,7 @@ import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
  *
  * <p>要点：
  * 有罪之人 = 获得七罪之源（首次发放时立即判定，之后每秒兜底检查）；
- * 无罪之人 = 击杀末影龙时没佩戴七罪之源且已完成有罪之人，之后无法再佩戴七罪之源；
+ * 无罪之人 = 已完成有罪之人，未走天使或恶魔路线且没戴七罪之源或美德时击杀末影龙，之后锁住七罪之源；
  * 纯洁无瑕 = 击杀末影龙时佩戴七罪之源且七罪全部未激活，七罪之源就地变美德并自动完成纯洁之人；
  * 纯洁之人 = 完成时获得天使标记（灵台三件套 / 伯列恒之星 / 终末天启的门槛）。
  *
@@ -87,8 +87,9 @@ public final class SinChallenges {
 		}
 		boolean wearing = CurioHelper.wears(player, SummyReliquary.SOURCE_OF_SINS.get());
 		if (!wearing) {
-			// 无罪之人：要求已经获得过七罪之源（即已完成有罪之人）
-			if (advancementDone(player, "sinner")) {
+			// 无罪之人面向仍未走派系路线的玩家，保留曾获得七罪之源的资格要求。
+			if (!PlayerFlags.hasAngel(player) && !CurioHelper.wears(player, SummyReliquary.VIRTUES.get())
+					&& advancementDone(player, "sinner")) {
 				PlayerFlags.setDragonVerdict(player, VERDICT_SINLESS);
 				ReliquaryAdvancements.fire(player, ReliquaryAdvancements.KILLED_DRAGON_SINLESS);
 			}
@@ -278,7 +279,7 @@ public final class SinChallenges {
 			// 1.6.10：「纯洁之人 → 天使标记」不再挂在进度上（改成"七罪之源 → 美德"这个动作驱动，
 			// 见 grantAngelForConversion）；「罪无可赦 → 五芒星」也不再挂在进度上（改成"七罪全触发"条件驱动，
 			// 见 SinManager.setState 里的 Pentagram.grantIfEarned）。
-			// 保留「无罪之人 → 放弃一切」：本轮按要求不动。
+			// 「无罪之人」完成时写入七罪之源佩戴锁。
 			case "sinless" -> {
 				// 无罪之人：之后无法再佩戴七罪之源
 				PlayerFlags.setSinRenounced(player, true);

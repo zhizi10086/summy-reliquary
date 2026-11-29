@@ -662,7 +662,7 @@
   "item.summy-reliquary.sacred_verdict.desc.1": "罪已显明，",
   "item.summy-reliquary.sacred_verdict.desc.2": "判决随即降临。",
   "item.summy-reliquary.sacred_verdict.shift.1": "攻击命中时，有 %s%% 几率施加持续 %s 秒的神圣裁决。",
-  "item.summy-reliquary.sacred_verdict.shift.2": "受裁决目标受到攻击时，会额外受到最大生命值 %s%% 的真实伤害。",
+  "item.summy-reliquary.sacred_verdict.shift.2": "有效命中使受裁决目标额外承受其最大生命值 %s%% 的真实伤害，上限为攻击者最大生命值的 %s%%。",
   "item.summy-reliquary.sacred_verdict.shift.3": "按下 R 会在准心所指的位置引爆圣光，对 %s 格内敌人造成 %s 点伤害，并施加 %s 秒神圣裁决。",
   "item.summy-reliquary.sacred_verdict.shift.4": "冷却|%s 秒",
   "item.summy-reliquary.sacred_verdict.fail.no_target": "准心前方没有可引爆的目标。",
@@ -683,7 +683,7 @@
   "item.summy-reliquary.hex_seal.desc.2": "诅咒便不再离开。",
   "item.summy-reliquary.hex_seal.shift.1": "你的普通伤害命中时，有 %s%% 几率施加持续 %s 秒的厄咒。",
   "item.summy-reliquary.hex_seal.shift.2": "按下 R，会对视线前方 %s° 锥形、%s 格内的敌人施加 %s 秒厄咒。",
-  "item.summy-reliquary.hex_seal.shift.3": "厄咒目标受到的伤害提高 %s%%。所受伤害的 %s%% 会以真实伤害传播给其他厄咒单位；同一 tick 内，只生效最高的一次伤害。",
+  "item.summy-reliquary.hex_seal.shift.3": "受厄咒目标承伤提高 %s%%。受到伤害时，将伤害的 %s%% 转移给 %s 格内其他受厄咒目标。每个接收者每刻只承受最高的一笔。",
   "item.summy-reliquary.hex_seal.shift.4": "受厄咒的非玩家生物死亡时，剩余厄咒时间的一半会传给 %s 格内的其他非玩家生物。",
   "item.summy-reliquary.hex_seal.shift.5": "冷却|%s 秒",
 
@@ -712,7 +712,7 @@
   "jei.summy-reliquary.pentagram.2": "累计佩戴满%s秒后，留意聊天中出现的恶魔交易邀请。",
   "jei.summy-reliquary.pentagram.3": "收到邀请后，按提示前往指定地点，再手持五芒星长按右键完成交易。",
   "jei.summy-reliquary.pentagram.4": "签约会获得恶魔标记与契约，并移除圣光、救恩、神圣斗篷和灵台三件套。",
-  "jei.summy-reliquary.pentagram.5": "获得启示或完成「无罪之人」后，恶魔交易永久关闭；佩戴圣心期间也无法签约。",
+  "jei.summy-reliquary.pentagram.5": "获得启示或完成「无罪之人」会关闭恶魔交易；佩戴圣心期间也无法签约。",
 
   "jei.summy-reliquary.act_of_contrition.1": "只有当前持有恶魔标记、且尚未使用过痛悔短祷时才能生效。",
   "jei.summy-reliquary.act_of_contrition.2": "必须身处主世界并回到正确地点；位置不符时，聊天栏会提示缺少的条件。",
@@ -723,7 +723,7 @@
   "jei.summy-reliquary.genesis.1": "首次获得神性或亚巴顿时，各会自动获得一个创世纪；生存模式没有其他来源。",
   "jei.summy-reliquary.genesis.2": "右键后还需点击聊天栏中的「是」二次确认，生效后不可撤销。",
   "jei.summy-reliquary.genesis.3": "它会清除本模组进度，包括七罪、天使与恶魔路线、契约、邪恶度、启示、材料和饰品，并将你传送回重生点。",
-  "jei.summy-reliquary.genesis.4": "成就和「无罪之人」的身份锁会保留；随后重新发放光环与七罪之源。",
+  "jei.summy-reliquary.genesis.4": "撤销「无罪之人」并解除七罪之源的佩戴锁，保留其他成就。随后重新发放光环与七罪之源。",
   "jei.summy-reliquary.genesis.5": "每名玩家只能使用一次；之后即使从另一条路线再次获得，也不能再使用。",
 
   "jei.summy-reliquary.golden_razor.1": "右键立即投出金刀片，不消耗本体，冷却%s秒。",

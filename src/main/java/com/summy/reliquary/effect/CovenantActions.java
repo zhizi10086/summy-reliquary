@@ -60,7 +60,9 @@ public final class CovenantActions {
 			case BLOOD_DEBT_ALTAR -> {
 				BloodDebtAltar.onDeathOrUnequip(player);
 			}
-			case HEX_SEAL -> HexSeal.removeOwner(player);
+			case HEX_SEAL -> {
+				// 厄咒标记由所有施咒者共用，按各目标的剩余时间消失。
+			}
 		}
 		PlayerFlags.setOathCooldownUntil(player, 0L);
 	}
@@ -131,7 +133,8 @@ public final class CovenantActions {
 						ReliquaryConfig.sacredVerdictProcTicks() / 20
 				};
 				case 2 -> new Object[]{
-						ReliquaryTooltipsNumber.of(ReliquaryConfig.sacredVerdictBonusDamagePercent())
+						ReliquaryTooltipsNumber.of(ReliquaryConfig.sacredVerdictBonusDamagePercent()),
+						ReliquaryTooltipsNumber.of(ReliquaryConfig.sacredVerdictBonusPlayerHealthPercent())
 				};
 				case 3 -> new Object[]{
 						ReliquaryTooltipsNumber.of(ReliquaryConfig.sacredVerdictCastRadius()),
@@ -169,7 +172,8 @@ public final class CovenantActions {
 				};
 				case 3 -> new Object[]{
 						ReliquaryTooltipsNumber.of(ReliquaryConfig.hexSealDamageTakenPercent()),
-						ReliquaryTooltipsNumber.of(ReliquaryConfig.hexSealTransferPercent())
+						ReliquaryTooltipsNumber.of(ReliquaryConfig.hexSealTransferPercent()),
+						ReliquaryTooltipsNumber.of(ReliquaryConfig.hexSealTransferRadius())
 				};
 				case 4 -> new Object[]{
 						ReliquaryTooltipsNumber.of(ReliquaryConfig.hexSealSpreadRadius())

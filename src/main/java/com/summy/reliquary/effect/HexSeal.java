@@ -16,25 +16,30 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * 厄咒之印：给敌人施加带可视化图标的诅咒，增伤并把同一 tick 最高的一笔伤害转移给其它受诅咒单位。
+ * 厄咒之印：所有诅咒共用标记池。每个接收者在同一刻只承受范围内最高的一笔转移。
  */
 public final class HexSeal {
 	private static final double[] CAST_RING_FRACTIONS = {0.35D, 0.7D, 1.0D};
 	private static final int[] CAST_RING_PARTICLES = {12, 20, 32};
 	private static final int CAST_RAY_COUNT = 8;
 	private static final int CAST_RAY_SAMPLES = 7;
-	private static final Map<UUID, Mark> MARKS = new HashMap<>();
-	private static final Map<UUID, PendingTransfer> TRANSFERS = new HashMap<>();
-	private static boolean applyingTransfer;
+	private static final ResourceKey<DamageType> TRANSFER_TYPE =
+			ResourceKey.create(Registries.DAMAGE_TYPE, SummyReliquary.id("hex_transfer"));
+	private static final Map<UUID, Long> MARKS = new HashMap<>();
+	private static final Map<TransferOrigin, PendingTransfer> TRANSFERS = new HashMap<>();
+	private static final Map<DamageContainer, TransferSample> SAMPLES = new IdentityHashMap<>();
+	private static long nextTransferOrder;
 	private static Boolean forcedProc;
 
 	private HexSeal() {
@@ -50,12 +55,9 @@ public final class HexSeal {
 	 * 受诅咒目标受伤 +50%，并登记本 tick 的转移候选；不处理转移伤害自身。
 	 */
 	public static void onIncomingHurt(LivingIncomingDamageEvent event) {
-		if (applyingTransfer || event.isCanceled() || event.getAmount() <= 0.0F) {
-			return;
-		}
 		LivingEntity target = event.getEntity();
-		Mark mark = activeMark(target);
-		if (mark == null) {
+		if (event.isCanceled() || event.getAmount() <= 0.0F
+				|| !(target.level() instanceof ServerLevel level) || !marked(target)) {
 			return;
 		}
 		DamageSource source = event.getSource();
@@ -66,13 +68,23 @@ public final class HexSeal {
 		double percent = ReliquaryConfig.hexSealDamageTakenPercent();
 		event.setAmount((float) (event.getAmount() * (1.0D + percent / 100.0D)));
 		double transfer = event.getAmount() * ReliquaryConfig.hexSealTransferPercent() / 100.0D;
-		if (transfer <= 0.0D) {
-			return;
+		TransferOrigin origin = new TransferOrigin(level, target.getUUID(), target.position());
+		// 先保留减伤前采样，等同一伤害流程通过盾挡和受击冷却后再登记。
+		if (transfer > 0.0D) {
+			SAMPLES.put(event.getContainer(), new TransferSample(origin, transfer, source));
 		}
-		long now = target.level().getGameTime();
-		TRANSFERS.merge(mark.owner(), new PendingTransfer(now, transfer, target.getUUID(),
-				target.level().dimension().location().toString()), (old, fresh) ->
-				old.tick() == fresh.tick() && old.amount() >= fresh.amount() ? old : fresh);
+	}
+
+	public static void confirmIncomingHurt(LivingDamageEvent.Pre event) {
+		TransferSample sample = SAMPLES.remove(event.getContainer());
+		if (sample != null && event.getNewDamage() > 0.0F) {
+			registerTransfer(sample);
+		}
+	}
+
+	private static void registerTransfer(TransferSample sample) {
+		TRANSFERS.merge(sample.origin(), new PendingTransfer(sample.origin(), sample.amount(),
+				sample.source(), nextTransferOrder++), HexSeal::strongerTransfer);
 	}
 
 	/** 普通玩家伤害可独立掷骰施加诅咒。 */
@@ -89,7 +101,7 @@ public final class HexSeal {
 		boolean proc = forcedProc != null ? forcedProc
 				: attacker.getRandom().nextFloat() * 100.0F < ReliquaryConfig.hexSealProcChancePercent();
 		if (proc) {
-			applyMark(event.getEntity(), attacker.getUUID(), ReliquaryConfig.hexSealProcTicks());
+			applyMark(event.getEntity(), ReliquaryConfig.hexSealProcTicks());
 		}
 	}
 
@@ -107,9 +119,8 @@ public final class HexSeal {
 				player.getBoundingBox().inflate(range),
 				entity -> Godhead.isAuraTarget(player, entity) && entity.distanceTo(player) <= range
 						&& normalizedOffset(player, entity).dot(look) >= cosine);
-		long now = player.serverLevel().getGameTime();
 		for (LivingEntity target : targets) {
-			applyMark(target, player.getUUID(), ReliquaryConfig.hexSealCastTicks());
+			applyMark(target, ReliquaryConfig.hexSealCastTicks());
 		}
 		drawCastCone(player, look, halfAngle, range);
 		return true;
@@ -186,62 +197,68 @@ public final class HexSeal {
 		return forward.scale(Math.cos(halfAngle)).add(radial.scale(sin)).normalize();
 	}
 
-	/** 服务端 tick 末尾统一结算：每个施法者只取本 tick 最高的一笔。 */
+	/** 服务端 tick 末尾复用同一受击位置的查询，给每个接收者选出可达的最高一笔。 */
 	public static void tickServer(MinecraftServer server) {
-		long now = server.overworld().getGameTime();
-		MARKS.entrySet().removeIf(entry -> {
-			if (entry.getValue().until() > now) {
-				return false;
-			}
-			LivingEntity target = CovenantMarkerEffects.findEntity(server, entry.getKey());
-			CovenantMarkerEffects.remove(target, SummyReliquary.HEX_SEAL_EFFECT);
-			return true;
-		});
 		synchronizeMarkers(server);
+		// 没进入伤害确认阶段的样本已失效（例如被盾挡或受击冷却拒绝）。
+		SAMPLES.clear();
 		if (TRANSFERS.isEmpty()) {
 			return;
 		}
-		List<Map.Entry<UUID, PendingTransfer>> batch = new ArrayList<>(TRANSFERS.entrySet());
+		Map<TransferOrigin, PendingTransfer> batch = new HashMap<>(TRANSFERS);
 		TRANSFERS.clear();
-		for (Map.Entry<UUID, PendingTransfer> entry : batch) {
-			ServerPlayer owner = server.getPlayerList().getPlayer(entry.getKey());
+		nextTransferOrder = 0;
+		var damageType = server.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
+				.getHolder(TRANSFER_TYPE).orElse(null);
+		if (damageType == null) {
+			return;
+		}
+		double radius = ReliquaryConfig.hexSealTransferRadius();
+		double radiusSquared = radius * radius;
+		boolean includePlayers = ReliquaryConfig.hexSealPlayersReceiveTransferDamage();
+		Map<LivingEntity, PendingTransfer> winners = new IdentityHashMap<>();
+		for (Map.Entry<TransferOrigin, PendingTransfer> entry : batch.entrySet()) {
+			TransferOrigin origin = entry.getKey();
 			PendingTransfer transfer = entry.getValue();
-			if (owner == null) {
-				continue;
-			}
-			ServerLevel ownerLevel = owner.serverLevel();
-			for (Map.Entry<UUID, Mark> marked : List.copyOf(MARKS.entrySet())) {
-				if (!marked.getValue().owner().equals(owner.getUUID())
-						|| marked.getKey().equals(transfer.sourceTarget())) {
-					continue;
-				}
-				Entity entity = ownerLevel.getEntity(marked.getKey());
-				if (!(entity instanceof LivingEntity target) || !target.isAlive()
-						|| !target.level().dimension().location().toString().equals(transfer.dimension())) {
-					continue;
-				}
-				applyingTransfer = true;
-				try {
-					target.invulnerableTime = 0;
-					TrueDamageLimits.hurtWithoutKnockback(
-							target, transferSource(ownerLevel, owner), (float) transfer.amount());
-				} finally {
-					applyingTransfer = false;
-				}
+			Vec3 center = origin.center();
+			for (LivingEntity target : origin.level().getEntitiesOfClass(LivingEntity.class,
+					new AABB(center, center).inflate(radius + 1.0E-6D),
+					candidate -> candidate.isAlive() && !origin.target().equals(candidate.getUUID())
+							&& (includePlayers || !(candidate instanceof Player))
+							&& candidate.distanceToSqr(center) <= radiusSquared && marked(candidate))) {
+				winners.merge(target, transfer, HexSeal::strongerTransfer);
 			}
 		}
+		// 全部接收者先选定，避免本批转移引发的死亡传咒改变其余候选。
+		for (Map.Entry<LivingEntity, PendingTransfer> entry : winners.entrySet()) {
+			LivingEntity target = entry.getKey();
+			PendingTransfer transfer = entry.getValue();
+			if (!target.isAlive() || target.level() != transfer.origin().level()) {
+				continue;
+			}
+			DamageSource original = transfer.source();
+			DamageSource source = new DamageSource(damageType, original.getDirectEntity(), original.getEntity());
+			target.invulnerableTime = 0;
+			TrueDamageLimits.hurtWithoutKnockback(target, source, (float) transfer.amount());
+		}
+	}
+
+	private static PendingTransfer strongerTransfer(PendingTransfer previous, PendingTransfer candidate) {
+		if (candidate.amount() > previous.amount()
+				|| (candidate.amount() == previous.amount() && candidate.order() < previous.order())) {
+			return candidate;
+		}
+		return previous;
 	}
 
 	public static void onDeath(LivingEntity entity) {
 		CovenantMarkerEffects.remove(entity, SummyReliquary.HEX_SEAL_EFFECT);
-		Mark mark = activeMark(entity);
-		if (mark == null) {
-			MARKS.remove(entity.getUUID());
+		Long until = MARKS.remove(entity.getUUID());
+		if (until == null) {
 			return;
 		}
 		long now = entity.level().getGameTime();
-		int half = (int) Math.floor((mark.until() - now) / 2.0D);
-		MARKS.remove(entity.getUUID());
+		int half = (int) ((until - now) / 2L);
 		if (half < 20) {
 			return;
 		}
@@ -250,33 +267,37 @@ public final class HexSeal {
 				entity.getBoundingBox().inflate(radius),
 				candidate -> candidate != entity && !(candidate instanceof Player)
 						&& candidate.distanceTo(entity) <= radius)) {
-			applyMark(nearby, mark.owner(), half);
+			applyMark(nearby, half);
 		}
 	}
 
 	public static boolean marked(LivingEntity entity) {
-		return activeMark(entity) != null;
+		return remainingTicks(entity) > 0;
 	}
 
 	public static int remainingTicks(LivingEntity entity) {
-		Mark mark = activeMark(entity);
-		return mark == null ? 0 : (int) Math.max(0L, mark.until() - entity.level().getGameTime());
+		if (entity == null) {
+			return 0;
+		}
+		Long until = MARKS.get(entity.getUUID());
+		return until == null ? 0 : (int) Math.max(0L, until - entity.level().getGameTime());
 	}
 
 	/** 实体加入世界时清掉重启遗留、但服务端已不存在的图标。 */
 	public static void reconcileMarker(LivingEntity entity) {
-		Mark mark = activeMark(entity);
-		if (mark == null) {
+		Long until = MARKS.get(entity.getUUID());
+		if (until == null || until <= entity.level().getGameTime()) {
 			CovenantMarkerEffects.remove(entity, SummyReliquary.HEX_SEAL_EFFECT);
 			return;
 		}
-		CovenantMarkerEffects.mirror(entity, SummyReliquary.HEX_SEAL_EFFECT, mark.until());
+		CovenantMarkerEffects.mirror(entity, SummyReliquary.HEX_SEAL_EFFECT, until);
 	}
 
 	public static void clear() {
 		MARKS.clear();
 		TRANSFERS.clear();
-		applyingTransfer = false;
+		SAMPLES.clear();
+		nextTransferOrder = 0;
 		forcedProc = null;
 	}
 
@@ -284,63 +305,36 @@ public final class HexSeal {
 		forcedProc = value;
 	}
 
-	public static void applyMarkForTest(LivingEntity target, UUID owner, int ticks) {
-		applyMark(target, owner, Math.max(1, ticks));
+	public static void applyMarkForTest(LivingEntity target, int ticks) {
+		applyMark(target, ticks);
 	}
 
 	public static int pendingTransferCountForTest() {
 		return TRANSFERS.size();
 	}
 
-	public static void removeOwner(ServerPlayer owner) {
-		if (owner == null) {
-			return;
-		}
-		UUID ownerId = owner.getUUID();
-		for (Map.Entry<UUID, Mark> entry : List.copyOf(MARKS.entrySet())) {
-			if (!entry.getValue().owner().equals(ownerId)) {
-				continue;
-			}
-			LivingEntity target = CovenantMarkerEffects.findEntity(owner.getServer(), entry.getKey());
-			CovenantMarkerEffects.remove(target, SummyReliquary.HEX_SEAL_EFFECT);
-			MARKS.remove(entry.getKey());
-		}
-		TRANSFERS.remove(ownerId);
-	}
-
-	private static void applyMark(LivingEntity target, UUID owner, int ticks) {
+	private static void applyMark(LivingEntity target, int ticks) {
 		if (target == null || !target.isAlive() || ticks <= 0) {
 			return;
 		}
 		long until = target.level().getGameTime() + ticks;
-		Mark merged = MARKS.merge(target.getUUID(), new Mark(owner, until), (old, fresh) ->
-				new Mark(fresh.owner(), Math.max(old.until(), fresh.until())));
-		CovenantMarkerEffects.mirror(target, SummyReliquary.HEX_SEAL_EFFECT, merged.until());
+		long merged = MARKS.merge(target.getUUID(), until, Math::max);
+		CovenantMarkerEffects.mirror(target, SummyReliquary.HEX_SEAL_EFFECT, merged);
 	}
 
 	private static void synchronizeMarkers(MinecraftServer server) {
-		for (Map.Entry<UUID, Mark> entry : MARKS.entrySet()) {
+		long now = server.overworld().getGameTime();
+		MARKS.entrySet().removeIf(entry -> {
 			LivingEntity target = CovenantMarkerEffects.findEntity(server, entry.getKey());
-			if (target != null && target.isAlive()) {
-				CovenantMarkerEffects.mirror(target,
-						SummyReliquary.HEX_SEAL_EFFECT, entry.getValue().until());
+			if (entry.getValue() <= now) {
+				CovenantMarkerEffects.remove(target, SummyReliquary.HEX_SEAL_EFFECT);
+				return true;
 			}
-		}
-	}
-
-	private static Mark activeMark(LivingEntity entity) {
-		if (entity == null) {
-			return null;
-		}
-		Mark mark = MARKS.get(entity.getUUID());
-		if (mark == null) {
-			return null;
-		}
-		if (mark.until() <= entity.level().getGameTime()) {
-			MARKS.remove(entity.getUUID());
-			return null;
-		}
-		return mark;
+			if (target != null && target.isAlive()) {
+				CovenantMarkerEffects.mirror(target, SummyReliquary.HEX_SEAL_EFFECT, entry.getValue());
+			}
+			return false;
+		});
 	}
 
 	private static Vec3 normalizedOffset(ServerPlayer player, LivingEntity target) {
@@ -353,21 +347,16 @@ public final class HexSeal {
 	}
 
 	private static boolean isHexTransfer(DamageSource source) {
-		return source != null && "summy-reliquary.hex_transfer".equals(HolyLightEffect.typeId(source));
+		return source != null && source.is(TRANSFER_TYPE);
 	}
 
-	private static DamageSource transferSource(ServerLevel level, ServerPlayer owner) {
-		var registry = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
-		ResourceKey<DamageType> key = ResourceKey.create(Registries.DAMAGE_TYPE,
-				SummyReliquary.id("hex_transfer"));
-		var holder = registry.getHolder(key).orElse(null);
-		return holder == null ? level.damageSources().magic()
-				: new DamageSource(holder, owner, owner);
+	private record TransferOrigin(ServerLevel level, UUID target, Vec3 center) {
 	}
 
-	private record Mark(UUID owner, long until) {
+	private record TransferSample(TransferOrigin origin, double amount, DamageSource source) {
 	}
 
-	private record PendingTransfer(long tick, double amount, UUID sourceTarget, String dimension) {
+	private record PendingTransfer(TransferOrigin origin, double amount, DamageSource source,
+			long order) {
 	}
 }

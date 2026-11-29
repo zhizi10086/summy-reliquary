@@ -122,8 +122,12 @@ public final class SacredVerdict {
 	 * 附伤延后到 server tick 末结算，避免递归扰动原伤害。
 	 */
 	public static void confirmLanding(LivingDamageEvent.Pre event) {
-		long now = event.getEntity().level().getGameTime();
-		HitKey key = hitKey(null, event.getEntity(), event.getSource());
+		if (!(event.getSource().getEntity() instanceof ServerPlayer attacker)) {
+			return;
+		}
+		LivingEntity target = event.getEntity();
+		long now = target.level().getGameTime();
+		HitKey key = hitKey(attacker, target, event.getSource());
 		for (int index = CANDIDATES.size() - 1; index >= 0; index--) {
 			Candidate candidate = CANDIDATES.get(index);
 			if (!candidate.key().equals(key)
@@ -132,7 +136,8 @@ public final class SacredVerdict {
 			}
 			CANDIDATES.remove(index);
 			CONFIRMED.add(new Confirmed(candidate.tick(), now, candidate.key(),
-					candidate.damageTypes(), candidate.ready(), candidate.hadMark()));
+					candidate.damageTypes(), candidate.ready(), candidate.hadMark(),
+					requestedBonusDamage(attacker, target)));
 			// 一个 LivingDamageEvent 只确认一次；同击的后续重复事件没有候选可确认。
 			break;
 		}
@@ -172,7 +177,8 @@ public final class SacredVerdict {
 						confirmed.confirmedTick(), confirmed.key(),
 						mergeDamageTypes(existing.damageTypes(), confirmed.damageTypes()),
 						existing.ready() || confirmed.ready(),
-						existing.hadMark() || confirmed.hadMark()));
+						existing.hadMark() || confirmed.hadMark(),
+						existing.ready() && existing.hadMark() ? existing.bonusDamage() : confirmed.bonusDamage()));
 			}
 		}
 		List<Confirmed> batch = new ArrayList<>(merged.values());
@@ -198,8 +204,7 @@ public final class SacredVerdict {
 			}
 			if (bonusEligible) {
 				LAST_BONUS_TICK.put(confirmed.key(), now);
-				float bonus = (float) (target.getMaxHealth()
-						* ReliquaryConfig.sacredVerdictBonusDamagePercent() / 100.0D);
+				float bonus = confirmed.bonusDamage();
 				if (bonus > 0.0F) {
 					target.invulnerableTime = 0;
 					long bonusTrace = NEXT_BONUS_TRACE_ID.incrementAndGet();
@@ -431,7 +436,14 @@ public final class SacredVerdict {
 		HitKey key = hitKey(attacker, target, source);
 		long now = target.level().getGameTime();
 		CONFIRMED.add(new Confirmed(now, now, key,
-				List.of(HolyLightEffect.typeId(source)), ready, hadMark));
+				List.of(HolyLightEffect.typeId(source)), ready, hadMark, requestedBonusDamage(attacker, target)));
+	}
+
+	/** 命中确认时计算两项生命比例，延后结算沿用这次命中的数值。 */
+	private static float requestedBonusDamage(ServerPlayer attacker, LivingEntity target) {
+		double targetShare = target.getMaxHealth() * ReliquaryConfig.sacredVerdictBonusDamagePercent() / 100.0D;
+		double attackerCap = attacker.getMaxHealth() * ReliquaryConfig.sacredVerdictBonusPlayerHealthPercent() / 100.0D;
+		return (float) Math.min(targetShare, attackerCap);
 	}
 
 	private static boolean attackReady(ServerPlayer attacker, DamageSource source) {
@@ -615,7 +627,7 @@ public final class SacredVerdict {
 	}
 
 	private record Confirmed(long recordTick, long confirmedTick, HitKey key,
-			List<String> damageTypes, boolean ready, boolean hadMark) {
+			List<String> damageTypes, boolean ready, boolean hadMark, float bonusDamage) {
 	}
 
 	private record BatchKey(HitKey key, long confirmedTick) {
