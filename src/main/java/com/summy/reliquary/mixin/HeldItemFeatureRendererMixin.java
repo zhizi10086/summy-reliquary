@@ -7,6 +7,7 @@ import com.summy.reliquary.item.SpearItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -45,25 +46,23 @@ public abstract class HeldItemFeatureRendererMixin {
 		poseStack.translate(0.0F, advance, 0.0F);
 	}
 
-	/**
-	 * 实体空间微调（1.8.8）：在整层渲染入口平移，Y 是世界上下、-Z 是玩家前方。
-	 *
-	 * <p>{@code renderArmWithItem} 里拿到的 poseStack 已经带手臂变换，Y/Z 会被
-	 * THROW_TRIDENT 的手腕方向带偏，所以改在 {@code render} 的 HEAD 调整。
-	 */
-	@Inject(method = "render", at = @At("HEAD"))
-	private void summyReliquary$layerOffset(PoseStack poseStack, MultiBufferSource buffer, int light,
-			LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick,
-			float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
-		if (!(entity.getMainHandItem().getItem() instanceof SpearItem)) {
+	// 在单手矩阵入栈后、手臂旋转前平移，实体空间的 Y 不受手腕角度影响。
+	@Inject(method = "renderArmWithItem", at = @At(value = "INVOKE",
+			target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER))
+	private void summyReliquary$spearGripOffset(LivingEntity entity, ItemStack stack, ItemDisplayContext context,
+			HumanoidArm arm, PoseStack poseStack, MultiBufferSource buffer, int light, CallbackInfo ci) {
+		if (!(stack.getItem() instanceof SpearItem)) {
 			return;
 		}
-		if (entity.isUsingItem() && entity.getUseItem().getItem() instanceof SpearItem) {
-			// 蓄力：下移 + 前移
+		boolean mainArm = entity.getMainArm() == arm;
+		InteractionHand hand = mainArm ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+		if (entity.isUsingItem() && entity.getUsedItemHand() == hand
+				&& entity.getUseItem().getItem() instanceof SpearItem) {
 			poseStack.translate(0.0, -0.1, -0.3);
+		} else if (mainArm && entity.getAttackAnim(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) > 0.0F) {
+			poseStack.translate(0.0, 0.1125, 0.0);
 		} else {
-			// 常态与左键攻击共用：实体渲染 Y 已翻转，负调整量表示屏幕上移。
-			poseStack.translate(0.0, 0.3 + SpearAnimation.THIRD_PERSON_HOLD_Y_ADJUSTMENT, 0.0);
+			poseStack.translate(0.0, SpearAnimation.THIRD_PERSON_HOLD_Y_OFFSET, 0.0);
 		}
 	}
 }
