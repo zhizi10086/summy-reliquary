@@ -649,9 +649,9 @@ public final class ReliquaryConfig {
 				.defineInRange("death_form_seconds", 20, 1, 600);
 		DEATH_FORM_DAMAGE_BASE = builder.comment("进入死形态时的伤害倍率")
 				.defineInRange("death_form_damage_base", 1.5D, 0.0D, 100.0D);
-		DEATH_FORM_DAMAGE_STEP_PERCENT = builder.comment("死形态下伤害倍率每秒增加的百分点")
+		DEATH_FORM_DAMAGE_STEP_PERCENT = builder.comment("死形态伤害倍率每秒增加的百分点（5 表示倍率增加 0.05）")
 				.defineInRange("death_form_damage_step_percent", 5.0D, 0.0D, 100.0D);
-		DEATH_FORM_DAMAGE_CAP = builder.comment("死形态伤害倍率上限")
+		DEATH_FORM_DAMAGE_CAP = builder.comment("死形态伤害倍率上限（0 不设上限）")
 				.defineInRange("death_form_damage_cap", 2.0D, 0.0D, 100.0D);
 		DEATH_FORM_MOVE_SPEED_PERCENT = builder.comment("死形态移动速度加成（%）")
 				.defineInRange("death_form_move_speed_percent", 25, 0, 1000);
@@ -835,7 +835,7 @@ public final class ReliquaryConfig {
 				.defineInRange("greed_death_diamond_max", 8, 0, 10000);
 		GLUTTONY_MEAL_REQUIRED = builder.comment("暴食所需的合格进食次数")
 				.defineInRange("gluttony_meal_required", 10, 0, 1000);
-		GLUTTONY_SATURATION_THRESHOLD = builder.comment("暴食判定所需的食物总饱和度门槛")
+		GLUTTONY_SATURATION_THRESHOLD = builder.comment("单份食物的饱和度须高于此值才计入暴食（点）")
 				.defineInRange("gluttony_saturation_threshold", 8.0D, 0.0D, 100.0D);
 		GLUTTONY_KILL_HEAL = builder.comment("暴食击杀后回复的生命（点）")
 				.defineInRange("gluttony_kill_heal", 2.0D, 0.0D, 1024.0D);
@@ -1429,7 +1429,7 @@ public final class ReliquaryConfig {
 		FINAL_SOUL_HEARTS = builder.comment("终末天启与神性提供的魂心数量")
 				.defineInRange("final_soul_hearts", 2, 0, 1024);
 		FLIGHT_SPEED_MULTIPLIER = builder
-				.comment("终末天启、夜之幽魂和玄秘魔眼提供的飞行速度倍率")
+				.comment("终末天启、夜之幽魂和玄秘魔眼的飞行速度倍率（1 为原版创造飞行速度）")
 				.defineInRange("flight_speed_multiplier", 0.5D, 0.0D, 10.0D);
 		TRANSFORM_RADIUS = builder.comment("转化时允许偏离揭示坐标的水平距离（格）")
 				.defineInRange("transform_radius", 8, 1, 128);
@@ -1456,7 +1456,7 @@ public final class ReliquaryConfig {
 		BEAM_BROADCAST_RADIUS = builder.comment("启示之光和恶魔之焰的特效同步半径（格）")
 				.defineInRange("beam_broadcast_radius", 128, 8, 1024);
 		CHARGE_FOV_SCALE = builder
-				.comment("光束和神圣行动蓄力时的最大视野缩小比例（0.15 为 15%）")
+				.comment("光束和神圣行动蓄力时的最大视野收缩比例（0.2 表示 20%）")
 				.defineInRange("charge_fov_scale", 0.15D, 0.0D, 0.9D);
 		builder.pop();
 
