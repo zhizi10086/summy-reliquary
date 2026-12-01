@@ -109,15 +109,13 @@ public final class TrueDamageLimits {
 		}
 	}
 
-	/** 在生命伤害事件开始时读取现版 ST 卓越护盾，供同次结算后对账。 */
+	/** 记录生命伤害阶段的护盾状态，覆盖受击过程中才生效的卓越盾。 */
 	public static void captureDamageStart(LivingDamageEvent.Pre event) {
 		Capture capture = matchingCapture(event.getEntity(), event.getSource());
 		if (capture != null && capture.damageEvent == null
 				&& capture.hurtEvent != null && capture.hurtEvent.getContainer() == event.getContainer()) {
 			capture.damageEvent = event;
-			if (event.getNewDamage() > 0.0F && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-				capture.shieldBeforeDamage = eximusShield(event.getEntity());
-			}
+			capture.shieldedHit |= isEximusShieldActive(capture.target, capture.source);
 		}
 	}
 
@@ -134,9 +132,12 @@ public final class TrueDamageLimits {
 		return capture != null && capture.target == target && capture.source == source ? capture : null;
 	}
 
-	private static double eximusShield(LivingEntity target) {
+	private static boolean isEximusShieldActive(LivingEntity target, DamageSource source) {
+		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+			return false;
+		}
 		var data = target.getPersistentData();
-		return data.getDouble(data.contains(EXIMUS_SHIELD) ? EXIMUS_SHIELD : LEGACY_EXIMUS_SHIELD);
+		return data.getDouble(data.contains(EXIMUS_SHIELD) ? EXIMUS_SHIELD : LEGACY_EXIMUS_SHIELD) > 0.0D;
 	}
 
 	/** 自检用纯函数：乘区后金额不高于基础值时仍以基础值为准。 */
@@ -210,7 +211,7 @@ public final class TrueDamageLimits {
 		private float observedAmount;
 		private LivingIncomingDamageEvent hurtEvent;
 		private LivingDamageEvent.Pre damageEvent;
-		private double shieldBeforeDamage;
+		private boolean shieldedHit;
 		private float nestedHealthLoss;
 		private float nestedAbsorptionLoss;
 		private boolean deathProtected;
@@ -222,12 +223,13 @@ public final class TrueDamageLimits {
 			this.healthBefore = target.getHealth();
 			this.absorptionBefore = target.getAbsorptionAmount();
 			this.observedAmount = damage;
+			this.shieldedHit = isEximusShieldActive(target, source);
 		}
 
 		private boolean protectedHit() {
+			// 破盾会清掉盾值，原版吸收又可能让盾值完全不变。整笔命中都应保留护盾优先级。
 			return deathProtected || hurtEvent != null && hurtEvent.isCanceled()
-					|| damageEvent != null && damageEvent.getNewDamage() <= 0.0F
-							&& shieldBeforeDamage > 0.0D && eximusShield(target) < shieldBeforeDamage;
+					|| shieldedHit || isEximusShieldActive(target, source);
 		}
 
 		private float lostBeforeTopUp() {
