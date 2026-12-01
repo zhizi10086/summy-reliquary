@@ -20,6 +20,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+	@Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
+	private void summyReliquary$recordDeathProtection(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+		if (cir.getReturnValueZ()) {
+			com.summy.reliquary.effect.TrueDamageLimits.recordDeathProtection((LivingEntity) (Object) this, source);
+		}
+	}
+
 	/**
 	 * 血债祭坛：护甲已经在上一步处理，本返回值是抗性 / 保护 / 附魔等法伤减免后的最终金额。
 	 * 此时原版尚未扣吸收值，正好是血债应在的结算点。
