@@ -1,6 +1,7 @@
 package com.summy.reliquary.effect;
 
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.compat.SummyThreatShieldCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.world.damagesource.DamageSource;
 import com.summy.reliquary.mixin.LivingEntityDeathProtection;
@@ -25,8 +26,6 @@ public final class TrueDamageLimits {
 	private static final long LOG_INTERVAL_TICKS = 100L;
 	private static final Map<LivingEntity, Long> LAST_LOG = new WeakHashMap<>();
 	private static final ThreadLocal<Capture> ACTIVE = new ThreadLocal<>();
-	private static final String EXIMUS_SHIELD = "summy_threat:eximus_shield";
-	private static final String LEGACY_EXIMUS_SHIELD = "summy_threat:overguard";
 
 	private TrueDamageLimits() {
 	}
@@ -115,7 +114,7 @@ public final class TrueDamageLimits {
 		if (capture != null && capture.damageEvent == null
 				&& capture.hurtEvent != null && capture.hurtEvent.getContainer() == event.getContainer()) {
 			capture.damageEvent = event;
-			capture.shieldedHit |= isEximusShieldActive(capture.target, capture.source);
+			capture.shieldedHit = capture.shieldedHit || isEximusShieldActive(capture.target, capture.source);
 		}
 	}
 
@@ -133,11 +132,7 @@ public final class TrueDamageLimits {
 	}
 
 	private static boolean isEximusShieldActive(LivingEntity target, DamageSource source) {
-		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-			return false;
-		}
-		var data = target.getPersistentData();
-		return data.getDouble(data.contains(EXIMUS_SHIELD) ? EXIMUS_SHIELD : LEGACY_EXIMUS_SHIELD) > 0.0D;
+		return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && SummyThreatShieldCompat.isActive(target);
 	}
 
 	/** 自检用纯函数：乘区后金额不高于基础值时仍以基础值为准。 */
