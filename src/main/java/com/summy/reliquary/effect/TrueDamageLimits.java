@@ -3,31 +3,30 @@ package com.summy.reliquary.effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
+import com.summy.reliquary.mixin.LivingEntityDeathProtection;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * 真伤限伤破除的统一落地出口。
  *
  * <p>第三方 Boss 可能在自身 {@code hurt()} 里把金额钳制或折算，而事件层无法拦截。
- * 这里只在本模组伤害已经成功落地（{@code hurt()} 返回 true）后，根据生命与吸收的
- * 实际损失补足差额；若目标处于阶段无敌或免疫并直接返回 false，则绝不补差。
+ * 按单次命中的生命与吸收损失补足数值限伤，并尊重事件取消、卓越护盾和不死保护。
  */
 public final class TrueDamageLimits {
 	private static final float MIN_SHORTFALL = 0.01F;
 	private static final long LOG_INTERVAL_TICKS = 100L;
-	private static final Map<UUID, Long> LAST_LOG = new HashMap<>();
-	private static final ThreadLocal<Deque<Capture>> CAPTURES =
-			ThreadLocal.withInitial(ArrayDeque::new);
+	private static final Map<LivingEntity, Long> LAST_LOG = new WeakHashMap<>();
+	private static final ThreadLocal<Capture> ACTIVE = new ThreadLocal<>();
+	private static final String EXIMUS_SHIELD = "summy_threat:eximus_shield";
+	private static final String LEGACY_EXIMUS_SHIELD = "summy_threat:overguard";
 
 	private TrueDamageLimits() {
 	}
@@ -41,43 +40,38 @@ public final class TrueDamageLimits {
 		if (target == null || source == null || damage <= 0.0F) {
 			return false;
 		}
-		Capture capture = new Capture(target.getUUID(), HolyLightEffect.typeId(source),
-				directUuid(source), damage,
-				!HolyLightEffect.isFixedDamageWithoutBonus(source));
-		Deque<Capture> captures = CAPTURES.get();
-		captures.push(capture);
-		float healthBefore = target.getHealth();
-		float absorptionBefore = target.getAbsorptionAmount();
-		boolean landed;
+		Capture capture = new Capture(ACTIVE.get(), target, source, damage);
+		ACTIVE.set(capture);
 		try {
-			landed = target.hurt(source, damage);
-		} finally {
-			captures.pop();
-			if (captures.isEmpty()) {
-				CAPTURES.remove();
+			boolean landed = target.hurt(source, damage);
+			float lostTotal = capture.lostBeforeTopUp();
+			SacredVerdictTrace.recordHurtResult(target, landed, lostTotal);
+			if (!landed || capture.protectedHit()) {
+				return landed;
 			}
-		}
-		float lostTotal = actualLost(healthBefore, target.getHealth(),
-				absorptionBefore, target.getAbsorptionAmount());
-		SacredVerdictTrace.recordHurtResult(target, landed, lostTotal);
-		if (!landed) {
-			return false;
-		}
 
-		float effectiveIntended = capture.intendedAmount();
-		SacredVerdictTrace.recordIntended(effectiveIntended, lostTotal);
-		boolean isPlayer = target instanceof Player;
-		if (shouldTopUp(landed, effectiveIntended, lostTotal, isPlayer,
-				ReliquaryConfig.trueDamageIgnoresDamageLimits(),
-				ReliquaryConfig.trueDamageLimitAffectsPlayers())) {
-			SacredVerdictTrace.recordTopUpStart(target);
-			float supplemented = applyTopUp(target, source, effectiveIntended - lostTotal);
-			SacredVerdictTrace.recordTopUpEnd(target, supplemented);
-			if (supplemented > 0.0F) {
-				logTopUp(target, source, damage, effectiveIntended, lostTotal, supplemented);
+			float intended = resolveIntended(damage, capture.observedAmount,
+					!HolyLightEffect.isFixedDamageWithoutBonus(source));
+			SacredVerdictTrace.recordIntended(intended, lostTotal);
+			if (shouldTopUp(landed, intended, lostTotal, target instanceof Player,
+					ReliquaryConfig.trueDamageIgnoresDamageLimits(),
+					ReliquaryConfig.trueDamageLimitAffectsPlayers())) {
+				SacredVerdictTrace.recordTopUpStart(target);
+				float supplemented = applyTopUp(target, source, intended - lostTotal);
+				SacredVerdictTrace.recordTopUpEnd(target, supplemented);
+				if (supplemented > 0.0F) {
+					logTopUp(target, source, damage, intended, lostTotal, supplemented);
+				}
+			}
+			return true;
+		} finally {
+			if (capture.parent == null) {
+				ACTIVE.remove();
+			} else {
+				ACTIVE.set(capture.parent);
+				capture.reportToParent();
 			}
 		}
-		return true;
 	}
 
 	/**
@@ -99,33 +93,50 @@ public final class TrueDamageLimits {
 		return landed;
 	}
 
-	/**
-	 * 记录当前真伤在 {@code LivingIncomingDamageEvent} 最终阶段的事件金额。
-	 *
-	 * <p>SR / SE 的增伤可能由事件监听器或其它模组注入在 {@code target.hurt()} 内部完成，
-	 * 因此调用前传入的配置金额不能直接作为补差目标。这里保留所有匹配事件中的最大值，
-	 * 让限伤破除以实际乘区后的应得金额为准。
-	 */
+	/** 在事件起始阶段记录本次事件对象，结算结束后读取最终取消状态。 */
+	public static void captureHurtStart(LivingIncomingDamageEvent event) {
+		Capture capture = matchingCapture(event.getEntity(), event.getSource());
+		if (capture != null && capture.hurtEvent == null) {
+			capture.hurtEvent = event;
+		}
+	}
+
+	/** 记录本次伤害经过出伤乘区的最大金额。 */
 	public static void capture(LivingIncomingDamageEvent event) {
-		if (event == null || event.isCanceled() || event.getAmount() <= 0.0F
-				|| event.getEntity().level().isClientSide()) {
-			return;
+		Capture capture = matchingCapture(event.getEntity(), event.getSource());
+		if (capture != null && capture.hurtEvent == event && !event.isCanceled()) {
+			capture.observedAmount = Math.max(capture.observedAmount, event.getAmount());
 		}
-		Deque<Capture> captures = CAPTURES.get();
-		if (captures.isEmpty()) {
-			CAPTURES.remove();
-			return;
-		}
-		DamageSource source = event.getSource();
-		String type = HolyLightEffect.typeId(source);
-		UUID direct = directUuid(source);
-		UUID target = event.getEntity().getUUID();
-		for (Capture capture : captures) {
-			if (capture.matches(target, type, direct)) {
-				capture.observe(event.getAmount());
-				return;
+	}
+
+	/** 在生命伤害事件开始时读取现版 ST 卓越护盾，供同次结算后对账。 */
+	public static void captureDamageStart(LivingDamageEvent.Pre event) {
+		Capture capture = matchingCapture(event.getEntity(), event.getSource());
+		if (capture != null && capture.damageEvent == null
+				&& capture.hurtEvent != null && capture.hurtEvent.getContainer() == event.getContainer()) {
+			capture.damageEvent = event;
+			if (event.getNewDamage() > 0.0F && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+				capture.shieldBeforeDamage = eximusShield(event.getEntity());
 			}
 		}
+	}
+
+	/** 原版受击已经触发不死保护时，结束这一笔伤害。 */
+	public static void recordDeathProtection(LivingEntity target, DamageSource source) {
+		Capture capture = matchingCapture(target, source);
+		if (capture != null) {
+			capture.deathProtected = true;
+		}
+	}
+
+	private static Capture matchingCapture(LivingEntity target, DamageSource source) {
+		Capture capture = ACTIVE.get();
+		return capture != null && capture.target == target && capture.source == source ? capture : null;
+	}
+
+	private static double eximusShield(LivingEntity target) {
+		var data = target.getPersistentData();
+		return data.getDouble(data.contains(EXIMUS_SHIELD) ? EXIMUS_SHIELD : LEGACY_EXIMUS_SHIELD);
 	}
 
 	/** 自检用纯函数：乘区后金额不高于基础值时仍以基础值为准。 */
@@ -151,54 +162,39 @@ public final class TrueDamageLimits {
 		return intended - lostTotal > MIN_SHORTFALL;
 	}
 
-	private static float actualLost(float healthBefore, float healthAfter,
-			float absorptionBefore, float absorptionAfter) {
-		return Math.max(0.0F, healthBefore - healthAfter)
-				+ Math.max(0.0F, absorptionBefore - absorptionAfter);
-	}
-
-	/**
-	 * 按正常护盾顺序补差：先扣剩余吸收，再扣生命；降到 0 时用原始伤害源收尾死亡。
-	 *
-	 * @return 实际补出的伤害量
-	 */
+	/** 先消耗剩余吸收，再扣生命。补差致死时执行原版不死保护和原始伤源死亡结算。 */
 	private static float applyTopUp(LivingEntity target, DamageSource source, float shortfall) {
 		if (shortfall <= MIN_SHORTFALL || !target.isAlive()) {
 			return 0.0F;
 		}
-		float remaining = shortfall;
 		float absorptionBefore = target.getAbsorptionAmount();
-		float absorptionUsed = Math.min(absorptionBefore, remaining);
+		float absorptionUsed = Math.min(absorptionBefore, shortfall);
 		if (absorptionUsed > 0.0F) {
-			target.setAbsorptionAmount(Math.max(0.0F, absorptionBefore - absorptionUsed));
-			remaining -= absorptionUsed;
+			target.setAbsorptionAmount(absorptionBefore - absorptionUsed);
+			absorptionUsed = Math.max(0.0F, absorptionBefore - target.getAbsorptionAmount());
 		}
-
 		float healthBefore = target.getHealth();
-		float healthUsed = Math.min(healthBefore, remaining);
+		float healthUsed = Math.min(healthBefore, shortfall - absorptionUsed);
 		if (healthUsed > 0.0F) {
-			target.setHealth(Math.max(0.0F, healthBefore - healthUsed));
-			if (target.getHealth() <= 0.0F) {
-				target.setHealth(0.0F);
+			target.setHealth(healthBefore - healthUsed);
+			healthUsed = Math.max(0.0F, healthBefore - target.getHealth());
+			if (target.getHealth() <= 0.0F
+					&& (!(target instanceof LivingEntityDeathProtection protection)
+							|| !protection.summyReliquary$checkTotemDeathProtection(source))) {
 				target.die(source);
 			}
 		}
-		return Math.max(0.0F, shortfall - remaining);
-	}
-
-	private static UUID directUuid(DamageSource source) {
-		Entity direct = source == null ? null : source.getDirectEntity();
-		return direct == null ? new UUID(0L, 0L) : direct.getUUID();
+		return absorptionUsed + healthUsed;
 	}
 
 	private static void logTopUp(LivingEntity target, DamageSource source, float baseDamage,
 			float intended, float actual, float supplemented) {
 		long now = target.level().getGameTime();
-		Long last = LAST_LOG.get(target.getUUID());
+		Long last = LAST_LOG.get(target);
 		if (last != null && now - last < LOG_INTERVAL_TICKS) {
 			return;
 		}
-		LAST_LOG.put(target.getUUID(), now);
+		LAST_LOG.put(target, now);
 		SummyReliquary.LOGGER.info(
 				"真伤补差：目标 {}、基础 {}、乘区后应得 {}、实际 {}、补 {}（{}）",
 				target.getName().getString(), baseDamage, intended, actual, supplemented,
@@ -206,34 +202,48 @@ public final class TrueDamageLimits {
 	}
 
 	private static final class Capture {
-		private final UUID target;
-		private final String damageType;
-		private final UUID directEntity;
-		private final float baseDamage;
-		private final boolean allowObservedBonus;
+		private final Capture parent;
+		private final LivingEntity target;
+		private final DamageSource source;
+		private final float healthBefore;
+		private final float absorptionBefore;
 		private float observedAmount;
+		private LivingIncomingDamageEvent hurtEvent;
+		private LivingDamageEvent.Pre damageEvent;
+		private double shieldBeforeDamage;
+		private float nestedHealthLoss;
+		private float nestedAbsorptionLoss;
+		private boolean deathProtected;
 
-		private Capture(UUID target, String damageType, UUID directEntity, float baseDamage,
-				boolean allowObservedBonus) {
+		private Capture(Capture parent, LivingEntity target, DamageSource source, float damage) {
+			this.parent = parent;
 			this.target = target;
-			this.damageType = damageType;
-			this.directEntity = directEntity;
-			this.baseDamage = baseDamage;
-			this.allowObservedBonus = allowObservedBonus;
-			this.observedAmount = baseDamage;
+			this.source = source;
+			this.healthBefore = target.getHealth();
+			this.absorptionBefore = target.getAbsorptionAmount();
+			this.observedAmount = damage;
 		}
 
-		private boolean matches(UUID targetUuid, String type, UUID direct) {
-			return target.equals(targetUuid) && damageType.equals(type)
-					&& directEntity.equals(direct);
+		private boolean protectedHit() {
+			return deathProtected || hurtEvent != null && hurtEvent.isCanceled()
+					|| damageEvent != null && damageEvent.getNewDamage() <= 0.0F
+							&& shieldBeforeDamage > 0.0D && eximusShield(target) < shieldBeforeDamage;
 		}
 
-		private void observe(float amount) {
-			observedAmount = Math.max(observedAmount, amount);
+		private float lostBeforeTopUp() {
+			return Math.max(0.0F, healthBefore - target.getHealth() - nestedHealthLoss)
+					+ Math.max(0.0F, absorptionBefore - target.getAbsorptionAmount() - nestedAbsorptionLoss);
 		}
 
-		private float intendedAmount() {
-			return resolveIntended(baseDamage, observedAmount, allowObservedBonus);
+		private void reportToParent() {
+			// 只记给首个同目标的父命中。该父命中结束时会连同自身变化一并向上报告。
+			for (Capture outer = parent; outer != null; outer = outer.parent) {
+				if (outer.target == target) {
+					outer.nestedHealthLoss += healthBefore - target.getHealth();
+					outer.nestedAbsorptionLoss += absorptionBefore - target.getAbsorptionAmount();
+					return;
+				}
+			}
 		}
 	}
 }

@@ -781,9 +781,10 @@ public final class ReliquaryEvents {
 	}
 
 	/** 战斗结算：套装加成、投射物免疫、伯列恒之星加伤 */
-	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST, receiveCanceled = true)
 	public static void onLivingHurtTraceSacredVerdict(LivingIncomingDamageEvent event) {
-		if (!event.getEntity().level().isClientSide()) {
+		com.summy.reliquary.effect.TrueDamageLimits.captureHurtStart(event);
+		if (!event.isCanceled() && !event.getEntity().level().isClientSide()) {
 			com.summy.reliquary.effect.SacredVerdictTrace.onHurt(event);
 		}
 	}
@@ -791,6 +792,7 @@ public final class ReliquaryEvents {
 	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
 	public static void onLivingDamageTraceSacredVerdict(
 			net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event) {
+		com.summy.reliquary.effect.TrueDamageLimits.captureDamageStart(event);
 		if (!event.getEntity().level().isClientSide()) {
 			com.summy.reliquary.effect.SacredVerdictTrace.onDamage(event);
 		}

@@ -6,6 +6,7 @@
   "refmap": "summy-reliquary.refmap.json",
   "mixins": [
     "LivingEntityMixin",
+    "LivingEntityDeathProtection",
     "CraftingMenuMixin",
     "RecipeManagerMixin",
     "CraftingRecipeMixin"
