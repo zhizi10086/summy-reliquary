@@ -19,9 +19,10 @@ import net.minecraft.world.entity.MobType;
 import java.util.UUID;
 
 public final class SpearCombat {
+	public static final int TWO_HAND_DAMAGE_BONUS = 2;
 	private static final AttributeModifier TWO_HAND_DAMAGE = new AttributeModifier(
 			UUID.fromString("32606061-c8a6-4c90-993f-1928dd0c21f3"),
-			"summy_reliquary:spear_two_hand_damage", 2.0, AttributeModifier.Operation.ADDITION);
+			"summy_reliquary:spear_two_hand_damage", TWO_HAND_DAMAGE_BONUS, AttributeModifier.Operation.ADDITION);
 	private static final UUID TWO_HAND_DAMAGE_ID = TWO_HAND_DAMAGE.getId();
 
 	private SpearCombat() {}
