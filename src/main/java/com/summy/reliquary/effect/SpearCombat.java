@@ -19,8 +19,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.EntityTypeTags;
 
 public final class SpearCombat {
+	public static final int TWO_HAND_DAMAGE_BONUS = 2;
 	private static final AttributeModifier TWO_HAND_DAMAGE = new AttributeModifier(
-			SummyReliquary.id("spear_two_hand_damage"), 2.0, AttributeModifier.Operation.ADD_VALUE);
+			SummyReliquary.id("spear_two_hand_damage"), TWO_HAND_DAMAGE_BONUS, AttributeModifier.Operation.ADD_VALUE);
 
 	private SpearCombat() {}
 

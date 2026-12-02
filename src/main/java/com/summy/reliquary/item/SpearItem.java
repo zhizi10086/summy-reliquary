@@ -178,7 +178,7 @@ public class SpearItem extends SwordItem {
 	}
 
 	/**
-	 * 提示（1.7.9）：风味一行常驻；Shift 展开各自的三行说明（天使线配色）。
+	 * 风味常驻。满足路线门槛后显示握持加成，按住 Shift 展开其余说明。
 	 *
 	 * <p>圣光短矛的"10%"读配置（{@code [holy_light] holy_light_chance_percent_spear}），
 	 * 免得改了配置之后提示与实际不符。
@@ -192,9 +192,9 @@ public class SpearItem extends SwordItem {
 			ReliquaryTooltips.appendWeaponHint(tooltip, stack.getItem());
 			return;
 		}
+		ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".grip", SpearCombat.TWO_HAND_DAMAGE_BONUS);
 		if (ReliquaryTooltips.shiftDown()) {
 			ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.1");
-			ReliquaryTooltips.narrativeLine(tooltip, "tooltip.summy-reliquary.spear.two_hand_damage");
 			if (throwable) {
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.2");
 				// 1.8.4：落点圣光的半径与伤害按"当前是否佩戴神性"实时显示（基础 4 格 / 14 点，联动 5 格 / 16 点）
