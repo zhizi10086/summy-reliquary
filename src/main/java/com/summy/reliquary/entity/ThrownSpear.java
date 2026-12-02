@@ -20,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import com.summy.reliquary.effect.SpearCombat;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -50,6 +51,8 @@ import net.minecraft.world.phys.Vec3;
  * 因此既定的"圣光 proc 仍会被抗性削减"口径不受影响）。命中方块（落地）同样触发。
  */
 public class ThrownSpear extends AbstractArrow {
+	private static final ThreadLocal<ThrownSpear> RESOLVING_SPEAR = new ThreadLocal<>();
+
 	/** 命中 / 落地后停留多久（tick），到点直接删除 */
 	private static final int STUCK_TICKS = 20;
 	/** 投掷冷却与"拦截再次投掷"的时间上限（30 秒，照抄 SE 的 PHANTOM_BLOCK_TICKS） */
@@ -106,6 +109,12 @@ public class ThrownSpear extends AbstractArrow {
 		return this.entityData.get(DATA_ITEM);
 	}
 
+	/** 仅在本玩家的投掷直击结算中提供出手时的长矛。 */
+	public static ItemStack resolvingWeapon(Entity attacker, ItemStack fallback) {
+		ThrownSpear spear = RESOLVING_SPEAR.get();
+		return spear != null && spear.getOwner() == attacker ? spear.getDisplayStack() : fallback;
+	}
+
 	private void setDisplayStack(ItemStack stack) {
 		this.entityData.set(DATA_ITEM, stack);
 	}
@@ -144,14 +153,22 @@ public class ThrownSpear extends AbstractArrow {
 			float damage = lockedAttackDamage
 					+ EnchantmentHelper.getDamageBonus(getDisplayStack(), target instanceof LivingEntity livingTarget
 							? livingTarget.getMobType() : net.minecraft.world.entity.MobType.UNDEFINED);
+			damage += SpearCombat.impalingAdjustment(getDisplayStack(), target);
 			if (damage > 0.0F) {
 				// 1.8.2：投掷走的是与左键近战同一个 playerAttack 源，这里打个「投掷结算中」标记，
 				// 让献祭的近战增伤明确跳过投掷（严格左键近战）
+				ThrownSpear previous = RESOLVING_SPEAR.get();
+				RESOLVING_SPEAR.set(this);
 				com.summy.reliquary.effect.Sacrifice.beginRangedResolve();
 				try {
 					target.hurt(source, damage);
 				} finally {
 					com.summy.reliquary.effect.Sacrifice.endRangedResolve();
+					if (previous == null) {
+						RESOLVING_SPEAR.remove();
+					} else {
+						RESOLVING_SPEAR.set(previous);
+					}
 				}
 			}
 		}

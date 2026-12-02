@@ -49,6 +49,37 @@ public final class EnchantmentReforgedCompat {
 	/** 自检用：模拟 SE 接口调用异常 */
 	private static boolean forcedFailureDeathsBlessingForTest;
 
+	/** 两端 SE 都通过这个配置控制穿刺，读取当前值以支持配置重载。 */
+	public static boolean spearUsesBedrockImpaling() {
+		if (ImpalingConfig.GET == null) {
+			return false;
+		}
+		try {
+			return ImpalingConfig.ENABLED.getBoolean(ImpalingConfig.GET.invoke(null));
+		} catch (ReflectiveOperationException | LinkageError exception) {
+			return false;
+		}
+	}
+
+	private static final class ImpalingConfig {
+		private static final Method GET;
+		private static final java.lang.reflect.Field ENABLED;
+
+		static {
+			Method get = null;
+			java.lang.reflect.Field enabled = null;
+			try {
+				Class<?> config = Class.forName("com.summy.enchantment.config.SummyEnchantmentConfig");
+				enabled = config.getField("enableImpalingBedrockRule");
+				get = config.getMethod("get");
+			} catch (ReflectiveOperationException | LinkageError ignored) {
+				// 未安装兼容版本时使用原版穿刺。
+			}
+			GET = get;
+			ENABLED = enabled;
+		}
+	}
+
 	private EnchantmentReforgedCompat() {
 	}
 
