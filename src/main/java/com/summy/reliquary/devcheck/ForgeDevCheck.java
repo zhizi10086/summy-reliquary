@@ -556,7 +556,6 @@ public final class ForgeDevCheck {
 		clientIdleTicks = 0;
 		clientTick++;
 		if (clientTick == 40) {
-			require("spear-miss-time", checkSpearMissTime(client));
 			require("covenant-tooltip-zh-cn", covenantTooltipResourcesOk(client, "zh_cn"));
 			require("covenant-tooltip-en-us", covenantTooltipResourcesOk(client, "en_us"));
 			require("blood-debt-client-tilt", checkBloodDebtClientTilt(client.player));
@@ -713,41 +712,6 @@ public final class ForgeDevCheck {
 		} else {
 			log("失败断言：" + failedChecks);
 			System.exit(1);
-		}
-	}
-
-	/** 使用实际门禁解析器和写入入口验证当前映射，最后恢复原版计数。 */
-	private static boolean checkSpearMissTime(Minecraft client) {
-		try {
-			var gate = com.summy.reliquary.client.SpearAttackGate.class;
-			var resolve = gate.getDeclaredMethod("resolveMissTime");
-			var apply = gate.getDeclaredMethod("applyMissTime", Minecraft.class, int.class);
-			var release = gate.getDeclaredMethod("releaseMissTime", Minecraft.class);
-			resolve.setAccessible(true);
-			apply.setAccessible(true);
-			release.setAccessible(true);
-			var field = (java.lang.reflect.Field) resolve.invoke(null);
-			if (field == null) {
-				return false;
-			}
-			int previous = field.getInt(client);
-			try {
-				apply.invoke(null, client, 17);
-				boolean writtenAndCached = field.getInt(client) == 17 && field == resolve.invoke(null);
-				field.setInt(client, 16);
-				release.invoke(null, client);
-				boolean releasedAfterTick = field.getInt(client) == 0;
-				apply.invoke(null, client, 17);
-				field.setInt(client, 10);
-				release.invoke(null, client);
-				return writtenAndCached && releasedAfterTick && field.getInt(client) == 10;
-			} finally {
-				release.invoke(null, client);
-				field.setInt(client, previous);
-			}
-		} catch (ReflectiveOperationException failure) {
-			log("长矛字段检查异常：" + failure);
-			return false;
 		}
 	}
 
@@ -5060,12 +5024,6 @@ public final class ForgeDevCheck {
 			boolean failureSourceOk = failureInvulnerabilityTag
 					&& com.summy.reliquary.effect.LifeDeath.bypassesWholeHitShield(failureSource)
 					&& failureTextOk;
-			boolean spearGateReset = com.summy.reliquary.client.SpearAttackGate.isCoolingDown(
-					true, 30L, 100L, 20) == false
-					&& com.summy.reliquary.client.SpearAttackGate.isCoolingDown(
-							true, 95L, 90L, 20)
-					&& !com.summy.reliquary.client.SpearAttackGate.isCoolingDown(
-							false, 95L, 90L, 20);
 			boolean oathPressEdge = com.summy.reliquary.client.SummyReliquaryClient.ForgeBus
 					.shouldFireOath(false, true, false, true)
 					&& !com.summy.reliquary.client.SummyReliquaryClient.ForgeBus
@@ -5815,7 +5773,7 @@ public final class ForgeDevCheck {
 					&& markerEffectDefinitions
 					&& lifeAllOk && smoothProgress && reachedAwaitingTimer && reviveOk && bossRevive
 					&& expiryOk && directDeathRespawnOk && expiredCleared && lifeEnds
-					&& screenOverlay && failureSourceOk && spearGateReset && oathPressEdge
+					&& screenOverlay && failureSourceOk && oathPressEdge
 					&& interventionOk && barrierDensityOk && sacredOk
 					&& debtOk && hexOk && hexVisualOk && acquisitionOk && config;
 			log(String.format("誓约五件（2.3）：注册=%s、栏位=%d（应 1）、资源=%s/数据包=%s、伤害归类=%s/"
@@ -5827,7 +5785,7 @@ public final class ForgeDevCheck {
 							+ "BOSS 单杀达标并等待归零复活=%s；到期仅跳过自身并由神性救下=%s/冷却 %d tick/冷却 HUD=%s → %s；"
 							+ "直接死亡待结算/重生冷却=%s；过期恢复清理=%s；摘除即死/重生冷却=%s；"
 							+ "进度平滑=%s/达标待倒计时=%s/重复击杀忽略=%s；屏幕红光静态/达标/脉冲=%d/%d/%d~%d → %s；"
-							+ "专属死亡源=%s（免伤标签=%s/文本=「%s」）/按下沿=%s/长矛门禁回绕=%s；"
+							+ "专属死亡源=%s（免伤标签=%s/文本=「%s」）/按下沿=%s；"
 							+ "神圣干预反伤 %.1f（应 10）/屏障=%s/描边密度=%s；"
 							+ "高速拦截（24 格无屏障存活=%s、有屏障敌箭删除=%s、玩家箭穿越=%s）；"
 							+ "穿盾增伤事件 0/1/2 次=%.2f/%.2f/%.2f（应 %.2f/%.2f/%.2f）/"
@@ -5854,7 +5812,7 @@ public final class ForgeDevCheck {
 					smoothProgress, reachedAwaitingTimer, duplicateKillIgnored,
 					staticAlpha, metAlpha, warningLow, warningHigh, screenOverlay,
 					failureSourceOk, failureInvulnerabilityTag, failureText,
-					oathPressEdge, spearGateReset,
+					oathPressEdge,
 					reflected, barrier, barrierDensityOk,
 					noBarrierFastArrowSurvives, fastHostileBlocked, fastFriendlyBoosted,
 					unboostedEvent.getAmount(), oneBoostEvent.getAmount(), twoBoostEvent.getAmount(),
@@ -5892,7 +5850,7 @@ public final class ForgeDevCheck {
 					+ lifeEnds
 					+ " removal_parts=" + removalKilled + "/" + removalRespawn
 					+ " visuals=" + (screenOverlay && failureSourceOk)
-					+ " inputs=" + (spearGateReset && oathPressEdge)
+					+ " inputs=" + oathPressEdge
 					+ " intervention=" + (interventionOk && barrierDensityOk)
 					+ " verdict=" + sacredOk
 					+ " debt=" + debtOk

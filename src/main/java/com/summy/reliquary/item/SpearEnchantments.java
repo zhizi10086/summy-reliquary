@@ -16,8 +16,8 @@ public final class SpearEnchantments {
 	private static final Set<String> SE_ALLOWED = Set.of("sharpness_plus", "spellblade", "lifesteal",
 			"quick_strike", "surprise", "execution", "life_mending");
 	private static final Set<String> SE_EXCLUDED = Set.of("beheading", "hidden_blade", "electric_blade");
-	private static final Set<String> EXCLUSIVE_WITH_IMPALING = Set.of("minecraft:sharpness",
-			"minecraft:smite", "minecraft:bane_of_arthropods", "summy_enchantment:sharpness_plus");
+	private static final Set<String> EXCLUSIVE_WITH_IMPALING = Set.of("minecraft:smite",
+			"minecraft:bane_of_arthropods");
 
 	private SpearEnchantments() {}
 

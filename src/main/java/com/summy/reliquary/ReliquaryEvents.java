@@ -1260,20 +1260,36 @@ public final class ReliquaryEvents {
 		}
 	}
 
-	/** 遁入暗影（1.7.5）：技能期间禁用左键攻击 */
-	@SubscribeEvent
+	/** 在原版扣血和重置冷却前拒绝抢攻，遁入暗影期间也禁止普通近战。 */
+	@SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
 	public static void onAttackEntity(net.minecraftforge.event.entity.player.AttackEntityEvent event) {
-		if (event.getEntity() instanceof ServerPlayer player
-				&& com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)) {
+		if (!(event.getEntity() instanceof ServerPlayer player)) {
+			return;
+		}
+		if (com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)
+				|| (com.summy.reliquary.effect.WeaponGates.isRitualWeapon(player.getMainHandItem().getItem())
+						&& (player.isUsingItem() || !com.summy.reliquary.effect.WeaponGates.meleeReady(player)))) {
 			event.setCanceled(true);
 		}
 	}
 
-	/** 遁入暗影（1.7.5）：技能期间禁用左键挖方块 */
+	/** 主手持仪式武器时拒绝开始挖掘，仍允许原版清除已有挖掘状态。 */
 	@SubscribeEvent
 	public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
 		if (event.getEntity() instanceof ServerPlayer player
-				&& com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)) {
+				&& event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.ABORT
+				&& (com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)
+						|| (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START
+								&& com.summy.reliquary.effect.WeaponGates.isRitualWeapon(player.getMainHandItem().getItem())))) {
+			event.setCanceled(true);
+		}
+	}
+
+	/** 覆盖开始挖掘后换到仪式武器的情况。 */
+	@SubscribeEvent
+	public static void onBlockBreak(net.minecraftforge.event.level.BlockEvent.BreakEvent event) {
+		if (event.getPlayer() instanceof ServerPlayer player
+				&& com.summy.reliquary.effect.WeaponGates.isRitualWeapon(player.getMainHandItem().getItem())) {
 			event.setCanceled(true);
 		}
 	}

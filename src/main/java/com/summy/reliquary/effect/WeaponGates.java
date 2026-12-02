@@ -40,6 +40,11 @@ public final class WeaponGates {
 				|| item == SummyReliquary.SERAPH_SPEAR.get();
 	}
 
+	/** 采用原版攻击结算读数，极高攻速时也至少等到下一刻。 */
+	public static boolean meleeReady(net.minecraft.world.entity.player.Player player) {
+		return player.getAttackStrengthScale(0.0F) > 0.0F && player.getAttackStrengthScale(0.5F) >= 1.0F;
+	}
+
 	/** 是否是两把天使线长矛之一 */
 	public static boolean isSpear(Item item) {
 		return item == SummyReliquary.HOLY_SPEAR.get() || item == SummyReliquary.SERAPH_SPEAR.get();
