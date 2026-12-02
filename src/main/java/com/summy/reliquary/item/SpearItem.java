@@ -12,7 +12,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import com.summy.reliquary.effect.SpearCombat;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.ItemAbility;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
@@ -27,7 +33,7 @@ import java.util.List;
 /**
  * 天使线长矛的通用实现（1.7.8 起）：圣光短矛与炽天使之枪共用。
  *
- * <p>它是**剑类**（可附锋利、可横扫）。两把矛的差别在 1.7.9 之后是：
+ * <p>两把矛属于穿刺武器，副手为空时主手持矛获得 2 点伤害。两把矛的用法如下：
  * <ul>
  *     <li><b>圣光短矛</b>（{@code throwable = false}）：不能投掷，改为"攻击距离 +0.5 格"
  *     + "攻击时 10% 概率召唤圣光"（与饰品位的 15% / 25% 各自独立掷骰）；</li>
@@ -63,6 +69,39 @@ public class SpearItem extends SwordItem {
 				tier, attackDamageModifier, attackSpeedModifier)));
 		this.nameKey = nameKey;
 		this.throwable = throwable;
+	}
+
+
+	@Override
+	public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+		return action != ItemAbilities.SWORD_SWEEP && super.canPerformAction(stack, action);
+	}
+
+	@Override
+	public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
+		return SpearEnchantments.allows(enchantment, super.supportsEnchantment(stack, enchantment));
+	}
+
+	@Override
+	public boolean isPrimaryItemFor(ItemStack stack, Holder<Enchantment> enchantment) {
+		return SpearEnchantments.allows(enchantment, super.isPrimaryItemFor(stack, enchantment));
+	}
+
+	@Override
+	public int getEnchantmentLevel(ItemStack stack, Holder<Enchantment> enchantment) {
+		return SpearEnchantments.allows(enchantment, true) ? super.getEnchantmentLevel(stack, enchantment) : 0;
+	}
+
+	@Override
+	public ItemEnchantments getAllEnchantments(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup) {
+		ItemEnchantments enchantments = super.getAllEnchantments(stack, lookup);
+		if (enchantments.keySet().stream().noneMatch(enchantment -> !SpearEnchantments.allows(enchantment, true))) {
+			return enchantments;
+		}
+		// 旧附魔仍存档和显示，战斗只读取有效附魔。
+		ItemEnchantments.Mutable effective = new ItemEnchantments.Mutable(enchantments);
+		effective.removeIf(enchantment -> !SpearEnchantments.allows(enchantment, true));
+		return effective.toImmutable();
 	}
 
 	/** 是否可投掷（自检用） */
@@ -122,8 +161,8 @@ public class SpearItem extends SwordItem {
 		if (charge < MIN_CHARGE_TICKS || level.isClientSide || player.getCooldowns().isOnCooldown(this)) {
 			return;
 		}
-		// 投掷瞬间锁定"面板攻击力"；命中时再按目标类型补上附魔增伤（见 ThrownSpear#onHitEntity）
-		float panel = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+		// 锁定出手时的实际投掷武器和握持面板，命中时按目标结算附魔。
+		float panel = SpearCombat.throwDamage(player, stack, player.getUsedItemHand());
 		ThrownSpear spear = new ThrownSpear(level, player, stack, panel);
 		// 1.7.10：佩戴圣心时投掷初速小幅加快（配置项；只作用于两把长矛）
 		float velocity = SHOOT_VELOCITY * com.summy.reliquary.effect.Synergies
@@ -155,6 +194,7 @@ public class SpearItem extends SwordItem {
 		}
 		if (ReliquaryTooltips.shiftDown()) {
 			ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.1");
+			ReliquaryTooltips.narrativeLine(tooltip, "tooltip.summy-reliquary.spear.two_hand_damage");
 			if (throwable) {
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.2");
 				// 1.8.4：落点圣光的半径与伤害按"当前是否佩戴神性"实时显示（基础 4 格 / 14 点，联动 5 格 / 16 点）

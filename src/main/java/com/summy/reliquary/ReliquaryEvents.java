@@ -3,6 +3,7 @@ package com.summy.reliquary;
 import com.summy.reliquary.command.ReliquaryCommand;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.AttributeManager;
+import com.summy.reliquary.effect.SpearCombat;
 import com.summy.reliquary.effect.DeathImmunity;
 import com.summy.reliquary.effect.HaloState;
 import com.summy.reliquary.effect.RiceHungerLock;
@@ -162,6 +163,7 @@ public final class ReliquaryEvents {
 		if (!(event.getEntity() instanceof ServerPlayer player)) {
 			return;
 		}
+		SpearCombat.updateGrip(player);
 		// 1.5.9：本模组数据就绪登记（"这个实体实例 tick 过"）—— 读档阶段的 canEquip 一律放行
 		com.summy.reliquary.effect.PlayerFlags.markDataReady(player);
 		// 1.7.9：主手换了就立刻重算属性 —— 长矛的"攻击距离 +0.5 / +1.0"不能等下一次 10 tick 校准
