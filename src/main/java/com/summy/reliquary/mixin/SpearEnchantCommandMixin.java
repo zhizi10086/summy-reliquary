@@ -21,8 +21,11 @@ public abstract class SpearEnchantCommandMixin {
 			target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;isEnchantmentCompatible(Ljava/util/Collection;Lnet/minecraft/core/Holder;)Z"))
 	private static boolean summyReliquary$spearConflict(Collection<Holder<Enchantment>> existing, Holder<Enchantment> incoming,
 			Operation<Boolean> original, @Local ItemStack stack) {
-		return (!(stack.getItem() instanceof SpearItem)
-				|| existing.stream().noneMatch(entry -> SpearEnchantments.conflicts(entry, incoming)))
-				&& original.call(existing, incoming);
+		if (!(stack.getItem() instanceof SpearItem)) {
+			return original.call(existing, incoming);
+		}
+		return existing.stream().noneMatch(entry -> SpearEnchantments.conflicts(entry, incoming))
+				&& original.call(existing.stream()
+						.filter(entry -> !SpearEnchantments.allowsSharpnessWithImpaling(entry, incoming)).toList(), incoming);
 	}
 }

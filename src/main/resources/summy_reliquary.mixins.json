@@ -22,7 +22,8 @@
   "client": [
     "HumanoidModelMixin",
     "HeldItemFeatureRendererMixin",
-    "ItemInHandRendererMixin"
+    "ItemInHandRendererMixin",
+    "RitualWeaponInputMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -34,8 +34,11 @@ public abstract class SpearAnvilMixin {
 			target = "Lnet/minecraft/world/item/enchantment/Enchantment;areCompatible(Lnet/minecraft/core/Holder;Lnet/minecraft/core/Holder;)Z"))
 	private boolean summyReliquary$impalingConflict(Holder<Enchantment> first, Holder<Enchantment> second,
 			Operation<Boolean> original) {
-		return (!(summyReliquary$left().getItem() instanceof SpearItem) || !SpearEnchantments.conflicts(first, second))
-				&& original.call(first, second);
+		if (!(summyReliquary$left().getItem() instanceof SpearItem)) {
+			return original.call(first, second);
+		}
+		return !SpearEnchantments.conflicts(first, second)
+				&& (SpearEnchantments.allowsSharpnessWithImpaling(first, second) || original.call(first, second));
 	}
 
 }
