@@ -12,7 +12,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -21,9 +20,9 @@ import java.util.UUID;
 public final class Betrayal {
 	private static final String TARGET_TAG = "summy_reliquary:betrayal_target";
 	private static final String EXIMUS_SHIELD_TAG = "summy_threat:eximus_shield";
-	private static final String LEGENDARY_BETRAYAL_IMMUNE_TAG =
-			"summy_threat:legendary_resistance_betrayal_immune";
 	private static final Map<UUID, Taunt> ACTIVE = new HashMap<>();
+	// 每个攻击者同时只归一轮背叛控制，避免把别轮靶子记作原目标。
+	private static final Map<UUID, Taunt> CONTROLLED = new HashMap<>();
 	private static Double chanceOverrideForTest;
 	private static int triggerCount;
 
@@ -58,7 +57,7 @@ public final class Betrayal {
 				finish(player, current);
 				return;
 			}
-			if (legendaryBetrayalImmune(current.target())) {
+			if (BetrayalImmunity.isImmune(current.target())) {
 				finish(player, current, true);
 				return;
 			}
@@ -85,7 +84,7 @@ public final class Betrayal {
 						&& Godhead.isAuraTarget(player, mob)
 						&& mob.distanceToSqr(player) <= radius * radius
 						&& !eximusShielded(mob)
-						&& !legendaryBetrayalImmune(mob));
+						&& !BetrayalImmunity.isImmune(mob));
 		if (candidates.size() < ReliquaryConfig.betrayalMinEnemies()) {
 			return;
 		}
@@ -112,7 +111,7 @@ public final class Betrayal {
 		long until = now + ReliquaryConfig.betrayalTauntSeconds() * 20L;
 		Taunt taunt = new Taunt(chosen, until);
 		ACTIVE.put(id, taunt);
-		chosen.getPersistentData().putLong(TARGET_TAG, until);
+		updateTargetMarker(chosen);
 		triggerCount++;
 		forceTargets(player, taunt);
 	}
@@ -139,25 +138,38 @@ public final class Betrayal {
 						&& Godhead.isAuraTarget(player, mob)
 						&& mob.distanceToSqr(player) <= radius * radius
 						&& !eximusShielded(mob)
-						&& !legendaryBetrayalImmune(mob))) {
-			if (attacker != target) {
-				if (!taunt.previousTargets().containsKey(attacker.getUUID())) {
-					LivingEntity previous = attacker.getTarget();
-					taunt.previousTargets().put(attacker.getUUID(),
-							previous == null ? null : previous.getUUID());
-				}
-				attacker.setTarget(target);
+						&& !BetrayalImmunity.isImmune(mob))) {
+			if (attacker == target) {
+				continue;
+			}
+			UUID attackerId = attacker.getUUID();
+			Taunt owner = CONTROLLED.putIfAbsent(attackerId, taunt);
+			if (owner != null && owner != taunt) {
+				continue;
+			}
+			if (owner == null) {
+				LivingEntity previous = attacker.getTarget();
+				taunt.previousTargets().put(attackerId, previous == null ? null : previous.getUUID());
+			}
+			attacker.setTarget(target);
+			if (owner == null && attacker.getTarget() != target) {
+				// 其他模组拦截了改目标，此轮没有取得实际控制。
+				CONTROLLED.remove(attackerId, taunt);
+				taunt.previousTargets().remove(attackerId);
 			}
 		}
 	}
 
 	private static void restoreImmuneAttackers(ServerPlayer player, Taunt taunt) {
 		ServerLevel level = player.serverLevel();
-		for (UUID attackerId : new ArrayList<>(taunt.previousTargets().keySet())) {
+		var controlled = taunt.previousTargets().keySet().iterator();
+		while (controlled.hasNext()) {
+			UUID attackerId = controlled.next();
 			Entity entity = level.getEntity(attackerId);
-			if (entity instanceof Mob attacker && legendaryBetrayalImmune(attacker)) {
+			if (entity instanceof Mob attacker && BetrayalImmunity.isImmune(attacker)) {
 				restoreForcedTarget(attacker, taunt);
-				taunt.previousTargets().remove(attackerId);
+				CONTROLLED.remove(attackerId, taunt);
+				controlled.remove();
 			}
 		}
 	}
@@ -177,7 +189,7 @@ public final class Betrayal {
 		MinecraftServer server = attacker.getServer();
 		if (server != null) {
 			ServerPlayer player = server.getPlayerList().getPlayer(previousId);
-			if (player != null && player.level() == attacker.level()) {
+			if (player != null && player.isAlive() && !player.isRemoved() && player.level() == attacker.level()) {
 				return player;
 			}
 		}
@@ -195,11 +207,6 @@ public final class Betrayal {
 
 	private static boolean eximusShielded(Mob mob) {
 		return mob.getPersistentData().getDouble(EXIMUS_SHIELD_TAG) > 0.0D;
-	}
-
-	private static boolean legendaryBetrayalImmune(Mob mob) {
-		return mob != null
-				&& mob.getPersistentData().getBoolean(LEGENDARY_BETRAYAL_IMMUNE_TAG);
 	}
 
 	/** 主动结束当前嘲讽并开始冷却。 */
@@ -222,23 +229,48 @@ public final class Betrayal {
 			restoreAllForcedTargets(player, taunt);
 		}
 		ACTIVE.remove(player.getUUID());
-		if (taunt.target() != null) {
-			taunt.target().getPersistentData().remove(TARGET_TAG);
+		Taunt next = updateTargetMarker(taunt.target());
+		ServerLevel level = player.serverLevel();
+		long now = level.getGameTime();
+		for (var entry : taunt.previousTargets().entrySet()) {
+			UUID attackerId = entry.getKey();
+			if (!restoreTargets && next != null && now < next.until()
+					&& taunt.target().level() == level && level.getEntity(attackerId) instanceof Mob attacker
+					&& attacker.getTarget() == taunt.target()) {
+				// 同靶的一轮仍在生效，交接时保留最初的目标记录。
+				CONTROLLED.put(attackerId, next);
+				next.previousTargets().put(attackerId, entry.getValue());
+			} else {
+				CONTROLLED.remove(attackerId, taunt);
+			}
 		}
-		long now = player.serverLevel().getGameTime();
 		PlayerFlags.setBetrayalCooldownUntil(player,
 				now + ReliquaryConfig.betrayalCooldownSeconds() * 20L);
 	}
 
 	private static void restoreAllForcedTargets(ServerPlayer player, Taunt taunt) {
 		ServerLevel level = player.serverLevel();
-		for (UUID attackerId : new ArrayList<>(taunt.previousTargets().keySet())) {
+		for (UUID attackerId : taunt.previousTargets().keySet()) {
 			Entity entity = level.getEntity(attackerId);
 			if (entity instanceof Mob attacker) {
 				restoreForcedTarget(attacker, taunt);
 			}
 		}
-		taunt.previousTargets().clear();
+	}
+
+	private static Taunt updateTargetMarker(Mob target) {
+		Taunt latest = null;
+		for (Taunt active : ACTIVE.values()) {
+			if (active.target() == target && (latest == null || active.until() > latest.until())) {
+				latest = active;
+			}
+		}
+		if (latest != null) {
+			target.getPersistentData().putLong(TARGET_TAG, latest.until());
+		} else {
+			target.getPersistentData().remove(TARGET_TAG);
+		}
+		return latest;
 	}
 
 	public static void forget(ServerPlayer player) {
@@ -252,6 +284,7 @@ public final class Betrayal {
 			}
 		}
 		ACTIVE.clear();
+		CONTROLLED.clear();
 		chanceOverrideForTest = null;
 		triggerCount = 0;
 	}
