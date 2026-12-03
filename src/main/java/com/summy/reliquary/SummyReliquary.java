@@ -3,6 +3,7 @@ package com.summy.reliquary;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.summy.reliquary.config.ReliquaryConfig;
+import com.summy.reliquary.config.ReliquaryConfigMigration;
 import com.summy.reliquary.attribute.ReliquaryAttributes;
 import com.summy.reliquary.advancement.ReliquaryTrigger;
 import com.summy.reliquary.item.BangBangHaloItem;
@@ -514,7 +515,7 @@ public class SummyReliquary {
 		// 网络通道（客户端按 R 请求切换邦邦女仆状态）
 		ReliquaryNetworking.register();
 
-		// 配置：只有吸附半径一项，直接用文件编辑（config/summy_reliquary-common.toml）
+		ReliquaryConfigMigration.migrate(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
 
 		LOGGER.info("[Summy Reliquary] 初始化完成（Forge + Curios）");
