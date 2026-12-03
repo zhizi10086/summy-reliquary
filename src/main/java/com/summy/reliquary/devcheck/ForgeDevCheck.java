@@ -3745,7 +3745,7 @@ public final class ForgeDevCheck {
 				&& com.summy.reliquary.effect.HolyLightEffect.columnParticlesPerPoint() == 2
 				&& com.summy.reliquary.effect.HolyLightEffect.burstRing() == 8;
 		boolean config = com.summy.reliquary.config.ReliquaryConfig.holyLightChancePercent() == 15
-				&& com.summy.reliquary.config.ReliquaryConfig.holyLightDamagePercent() == 120
+				&& com.summy.reliquary.config.ReliquaryConfig.holyLightDamagePercent() == 150
 				&& com.summy.reliquary.config.ReliquaryConfig.holyMantleInvulnerableTicks() == 20;
 		// ④ 占位物品注册
 		String[] placeholders = {"vengeful_spirit", "the_pact", "the_mark", "ceremonial_robes",
@@ -3763,12 +3763,12 @@ public final class ForgeDevCheck {
 		log("圣光常量：光柱=" + com.summy.reliquary.effect.HolyLightEffect.columnLingerTicks()
 				+ " tick（应 3）、每点=" + com.summy.reliquary.effect.HolyLightEffect.columnParticlesPerPoint()
 				+ " 颗（应 2）、爆发环=" + com.summy.reliquary.effect.HolyLightEffect.burstRing()
-				+ "（应 8）→ " + constants + "（应 true）；配置 15/120/20tick=" + config + "（应 true）");
+				+ "（应 8）→ " + constants + "（应 true）；配置 15/150/20tick=" + config + "（应 true）");
 		log("已注册物品（含占位）：" + placeholders.length + " 件 → 缺失="
 				+ (missing.length() == 0 ? "无" : missing.toString()) + "（应为无）");
 	}
 
-	/** 圣光数值：强制命中下 基准 ×1.2；钻石甲不减、抗性 IV 减到 20%、无视无敌帧 */
+	/** 圣光数值：强制命中下 基准 ×1.5；钻石甲不减、抗性 IV 减到 20%、无视无敌帧 */
 	private static void checkHolyLightDamage(ServerPlayer player) {
 		com.summy.reliquary.effect.HolyLightEffect.setForcedRoll(true);
 		Zombie plain = spawnHolyLightTarget(player, 6.0D);
@@ -3791,8 +3791,8 @@ public final class ForgeDevCheck {
 		plain.discard();
 		armored.discard();
 		resistant.discard();
-		log(String.format("圣光数值（基准 10 → 应 12）：普通=%.1f、钻石甲=%.1f（魔法口径无视护甲，应仍 12）、"
-				+ "抗性 IV=%.1f（应约 2.4）、目标无敌帧 20 时=%.1f（应仍 12 = 无视无敌帧）",
+		log(String.format("圣光数值（基准 10 → 应 15）：普通=%.1f、钻石甲=%.1f（魔法口径无视护甲，应仍 15）、"
+				+ "抗性 IV=%.1f（应约 3.0）、目标无敌帧 20 时=%.1f（应仍 15 = 无视无敌帧）",
 				plainDamage, armoredDamage, resistantDamage, iframeDamage));
 	}
 
@@ -3819,7 +3819,7 @@ public final class ForgeDevCheck {
 		int triggers = com.summy.reliquary.effect.HolyLightEffect.triggerCount() - before;
 		float damage = healthBefore - zombie.getHealth();
 		zombie.discard();
-		log(String.format("圣光多段求和：近战 10 + 追加段 6 → 触发 %d 次（应 1）、总伤害 %.1f（应 19.2 = (10+6)×1.2）",
+		log(String.format("圣光多段求和：近战 10 + 追加段 6 → 触发 %d 次（应 1）、总伤害 %.1f（应 24 = (10+6)×1.5）",
 				triggers, damage));
 	}
 
@@ -3845,7 +3845,7 @@ public final class ForgeDevCheck {
 		int triggers = com.summy.reliquary.effect.HolyLightEffect.triggerCount() - before;
 		float damage = healthBefore - zombie.getHealth();
 		zombie.discard();
-		log(String.format("圣光「出其不意」：同源两段 10+10 → 触发 %d 次（应 2）、总伤害 %.1f（应 24 = 12×2）",
+		log(String.format("圣光「出其不意」：同源两段 10+10 → 触发 %d 次（应 2）、总伤害 %.1f（应 30 = 15×2）",
 				triggers, damage));
 	}
 
@@ -16642,7 +16642,7 @@ public final class ForgeDevCheck {
 		return a != null && b != null && a[2] == b[2];
 	}
 
-	/** 1.7.9：手持圣光短矛的 10% 圣光 proc —— 与饰品位各自独立掷骰 */
+	/** 1.7.9：手持圣光短矛与饰品叠放时最多触发一道圣光 */
 	private static void checkSpearHolyLightProc(ServerPlayer player) {
 		MinecraftServer server = player.getServer();
 		if (server == null) {
@@ -16667,7 +16667,7 @@ public final class ForgeDevCheck {
 		int spearOnly = com.summy.reliquary.effect.HolyLightEffect.triggerCount();
 		first.discard();
 
-		// ② 再戴上圣光 → 同一次命中两条通道（两条光柱）
+		// ② 再戴上圣光 → 同一次命中只有一道光柱
 		com.summy.reliquary.effect.HolyLightEffect.reset();
 		com.summy.reliquary.effect.HolyLightEffect.setForcedRoll(true);
 		equip(player, ReliquarySlots.BLESSING, SummyReliquary.HOLY_LIGHT.get());
@@ -16688,10 +16688,8 @@ public final class ForgeDevCheck {
 		player.getInventory().clearContent();
 		resetDemonPactState(player);
 
-		log("圣光短矛 proc（1.7.9）：只持短矛（不戴圣光）触发 " + spearOnly + " 条（应 1 = 武器位独立通道）、"
-				+ "再戴圣光触发 " + both + " 条（应 2 = 饰品位 + 武器位各自掷骰）、总伤害 "
-				+ String.format("%.1f", dealt) + "（两次 120% 应为 24，但僵尸只有 20 点生命 → 打满即止，"
-				+ "所以 ≤ 20 都算正常；关键断言是「触发 2 条」）");
+		log("圣光短矛：单持触发 " + spearOnly + " 道（应 1）、佩戴圣光后触发 " + both
+				+ " 道（应 1）、圣光伤害 " + String.format("%.1f", dealt) + "（应 15.0）");
 	}
 
 	/** 1.7.9：创世纪照旧没收四把武器（签约 / 忏悔不没收由 checkPactConfiscation / checkRepentConfiscation 断言） */

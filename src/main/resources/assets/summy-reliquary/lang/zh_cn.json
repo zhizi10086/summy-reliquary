@@ -403,6 +403,7 @@
   "item.summy-reliquary.seraph_spear.shift.1": "·攻击距离 +1 格",
   "item.summy-reliquary.seraph_spear.shift.2": "·长按右键蓄力投掷",
   "item.summy-reliquary.seraph_spear.shift.3": "·落点爆发范围圣光（半径 %s 格、%s 点真伤），审判所有敌人",
+  "item.summy-reliquary.seraph_spear.shift.4": "·投矛撞击时有 %s%% 概率强化落点爆发，佩戴圣光可提高概率。",
   "item.summy-reliquary.golden_razor": "金刀片",
   "item.summy-reliquary.golden_razor.tagline.1": "这是什么东西？",
   "item.summy-reliquary.golden_razor.shift.1": "什么叫你能投掷？",

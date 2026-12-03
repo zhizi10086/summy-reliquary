@@ -120,7 +120,7 @@ public final class WeaponGates {
 
 	/**
 	 * 手持圣光短矛且达标时，这一次命中会额外走一条**独立的 10% 圣光召唤**通道
-	 * （与饰品位 15% / 25% 各自掷骰，同一次命中可能出两条光柱）。
+	 * （与饰品位 15% / 25% 合并概率，同一击最多触发一道光柱）。
 	 */
 	public static boolean holySpearProc(LivingEntity entity) {
 		if (!(entity instanceof net.minecraft.world.entity.player.Player player)) {

@@ -403,6 +403,7 @@
   "item.summy-reliquary.seraph_spear.shift.1": "- Attack range +1 block",
   "item.summy-reliquary.seraph_spear.shift.2": "- Hold right-click to charge a throw",
   "item.summy-reliquary.seraph_spear.shift.3": "- Holy light bursts at the landing point (radius %s blocks, %s true damage), judging all enemies",
+  "item.summy-reliquary.seraph_spear.shift.4": "- Impacts have a %s%% chance to strengthen the burst. Wearing Holy Light raises the chance.",
   "item.summy-reliquary.golden_razor": "Golden Razor",
   "item.summy-reliquary.golden_razor.tagline.1": "What is this thing?",
   "item.summy-reliquary.golden_razor.shift.1": "What do you mean you can throw it?",
