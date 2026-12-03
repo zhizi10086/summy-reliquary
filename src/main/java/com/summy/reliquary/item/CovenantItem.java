@@ -148,7 +148,11 @@ public class CovenantItem extends Item implements ICurioItem {
 		if (kind.faction() == ReliquaryFaction.DEMON) {
 			line.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(ReliquaryTooltips.DEMON_FLAVOR_COLOR)));
 		} else if (kind.faction() == ReliquaryFaction.ANGEL) {
-			line.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(ReliquaryFaction.ANGEL.nameColor())));
+			if (primary) {
+				line = ReliquaryTooltips.angelFlavor(key).withStyle(ChatFormatting.ITALIC);
+			} else {
+				line.withStyle(ChatFormatting.GRAY);
+			}
 		} else {
 			line.withStyle(primary ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY);
 		}
