@@ -1211,7 +1211,7 @@
   "gui.summy_reliquary.config.at_default": "At default",
   "gui.summy_reliquary.config.reset_all": "Reset all",
   "gui.summy_reliquary.config.reset_all_title": "Restore all defaults?",
-  "gui.summy_reliquary.config.reset_all_message": "All local Summy Reliquary settings will return to their defaults. This replaces any unapplied edits. Select Apply changes to save.",
+  "gui.summy_reliquary.config.reset_all_message": "Select Confirm reset to replace your unapplied edits with the defaults for all settings. Back on the settings screen, select Apply changes to save locally.",
   "gui.summy_reliquary.config.reset_all_confirm": "Confirm reset",
   "gui.summy_reliquary.config.all_defaults": "All settings are at their defaults.",
   "gui.summy_reliquary.config.on": "On",
