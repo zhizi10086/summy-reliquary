@@ -2,6 +2,7 @@ package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.client.config.ReliquaryConfigScreen;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.integration.RecipeVisibility;
 import com.summy.reliquary.net.ReliquaryNetworking;
@@ -11,7 +12,9 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -106,6 +109,9 @@ public final class SummyReliquaryClient {
 
 		@SubscribeEvent
 		public static void onClientSetup(FMLClientSetupEvent event) {
+			// 由模组列表创建配置页，主菜单和暂停菜单共用入口。
+			ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
+					() -> new ConfigScreenHandler.ConfigScreenFactory((client, parent) -> new ReliquaryConfigScreen(parent)));
 			// 1.7.9：举矛蓄力的判定谓词 —— 必须在**第一次模型烘焙之前**注册，否则模型 JSON 里的
 			// overrides 会因为"找不到谓词"被丢弃（模型烘焙发生在客户端资源重载时）。
 			registerUsingProperty();
