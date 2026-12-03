@@ -1213,7 +1213,7 @@
   "gui.summy_reliquary.config.at_default": "已是默认",
   "gui.summy_reliquary.config.reset_all": "恢复全部默认",
   "gui.summy_reliquary.config.reset_all_title": "恢复全部默认设置？",
-  "gui.summy_reliquary.config.reset_all_message": "本机 Summy Reliquary 的所有设置都会恢复默认，尚未应用的更改会被覆盖。点击「应用更改」后生效。",
+  "gui.summy_reliquary.config.reset_all_message": "点击「确认重置」后，所有设置将显示默认值，未应用的更改会被覆盖。返回配置页后，点击「应用更改」保存到本机。",
   "gui.summy_reliquary.config.reset_all_confirm": "确认重置",
   "gui.summy_reliquary.config.all_defaults": "所有设置已是默认值。",
   "gui.summy_reliquary.config.on": "开启",
