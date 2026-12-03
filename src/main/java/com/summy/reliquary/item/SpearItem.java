@@ -36,7 +36,7 @@ import java.util.List;
  * <p>两把矛属于穿刺武器，副手为空时主手持矛获得 2 点伤害。两把矛的用法如下：
  * <ul>
  *     <li><b>圣光短矛</b>（{@code throwable = false}）：不能投掷，改为"攻击距离 +0.5 格"
- *     + "攻击时 10% 概率召唤圣光"（与饰品位的 15% / 25% 各自独立掷骰）；</li>
+ *     + "攻击时 10% 概率召唤圣光"（与饰品位的 15% / 25% 合并概率）；</li>
  *     <li><b>炽天使之枪</b>（{@code throwable = true}）：攻击距离 +1 格，长按右键蓄力
  *     {@link #MIN_CHARGE_TICKS} tick 后松手，投出一枚 {@link ThrownSpear} 幻影 ——
  *     **本体留在手上不消耗**（只扣 1 点耐久），架构与 SE 的「忠诚改版」一致；幻影命中后
@@ -202,6 +202,10 @@ public class SpearItem extends SwordItem {
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.3",
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies.holyBurstRadius(self)),
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies.holyBurstDamage(self)));
+				if (ReliquaryConfig.enableHolyLight()) {
+					ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.4",
+							ReliquaryConfig.holyLightChancePercentSpear());
+				}
 			} else {
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.2",
 						ReliquaryConfig.holyLightChancePercentSpear());

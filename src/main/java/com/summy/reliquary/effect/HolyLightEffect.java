@@ -2,6 +2,7 @@ package com.summy.reliquary.effect;
 
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
+import com.summy.reliquary.entity.ThrownSpear;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -15,6 +16,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
@@ -40,7 +42,7 @@ import java.util.UUID;
  *
  * <p><b>两条独立通道</b>（1.7.9）：饰品位（圣光 / 圣光 + 神性 → 15% / 25%）与
  * **手持圣光短矛**的攻击（固定 {@code [holy_light] holy_light_chance_percent_spear}，默认 10%）
- * 各自掷骰、互不影响 —— 同一次命中可能同时触发两条光柱。
+ * 各自提供触发概率，同一次命中最多只落一道光柱。
  */
 public final class HolyLightEffect {
 	/** 光柱重画时长（tick）：3 = 0.15 秒，短促有力 */
@@ -118,6 +120,9 @@ public final class HolyLightEffect {
 		private final UUID attacker;
 		private final UUID target;
 		private final long tick;
+		private final ServerLevel level;
+		private final Vec3 from;
+		private final Vec3 to;
 		/** 首段的伤害类型 id 与直接来源（用来判断"同源重复"还是"不同类型追加"） */
 		private final String msgId;
 		private final Entity direct;
@@ -127,11 +132,14 @@ public final class HolyLightEffect {
 		/** 圣光短矛武器位的触发通道（1.7.9） */
 		private boolean weapon;
 
-		private Attack(UUID attacker, UUID target, long tick, String msgId, Entity direct, float baseline,
-				boolean ornament, boolean weapon) {
-			this.attacker = attacker;
-			this.target = target;
+		private Attack(ServerPlayer attacker, LivingEntity target, long tick, String msgId, Entity direct,
+				float baseline, boolean ornament, boolean weapon) {
+			this.attacker = attacker.getUUID();
+			this.target = target.getUUID();
 			this.tick = tick;
+			this.level = attacker.serverLevel();
+			this.from = columnTop(target);
+			this.to = columnBottom(target);
 			this.msgId = msgId;
 			this.direct = direct;
 			this.baseline = baseline;
@@ -166,7 +174,8 @@ public final class HolyLightEffect {
 		}
 		DamageSource source = event.getSource();
 		ServerPlayer attacker = attackerOf(source);
-		if (attacker == null || attacker == event.getEntity() || isDivine(source)) {
+		if (attacker == null || attacker == event.getEntity() || isDivine(source)
+				|| ThrownSpear.isResolvingImpact(attacker)) {
 			return;
 		}
 		// 两条独立通道：饰品位（圣光 / 圣光 + 神性）与"手持圣光短矛且达标"的武器位
@@ -180,13 +189,13 @@ public final class HolyLightEffect {
 			return;
 		}
 		long tick = now(attacker.getServer());
-		UUID target = event.getEntity().getUUID();
+		LivingEntity target = event.getEntity();
 		Attack last = PENDING.isEmpty() ? null : PENDING.get(PENDING.size() - 1);
-		if (last != null && last.attacker.equals(attacker.getUUID()) && last.target.equals(target)
-				&& last.tick == tick) {
+		if (last != null && last.attacker.equals(attacker.getUUID()) && last.target.equals(target.getUUID())
+				&& last.level == attacker.serverLevel() && last.tick == tick) {
 			if (last.msgId.equals(source.getMsgId()) && last.direct == source.getDirectEntity()) {
 				// 同源重复（例如 SE「出其不意」的第二击）＝ 新的一次攻击，单独掷点
-				PENDING.add(new Attack(attacker.getUUID(), target, tick, source.getMsgId(),
+				PENDING.add(new Attack(attacker, target, tick, source.getMsgId(),
 						source.getDirectEntity(), amount, ornament, weapon));
 			} else {
 				// 不同类型的追加段（例如 SE「魔剑」的 indirect_magic）＝ 累加进当前这次攻击
@@ -195,7 +204,7 @@ public final class HolyLightEffect {
 				last.weapon |= weapon;
 			}
 		} else {
-			PENDING.add(new Attack(attacker.getUUID(), target, tick, source.getMsgId(),
+			PENDING.add(new Attack(attacker, target, tick, source.getMsgId(),
 					source.getDirectEntity(), amount, ornament, weapon));
 		}
 	}
@@ -216,40 +225,66 @@ public final class HolyLightEffect {
 		PENDING.clear();
 		for (Attack attack : batch) {
 			ServerPlayer attacker = server.getPlayerList().getPlayer(attack.attacker);
-			if (attacker == null) {
-				continue;
-			}
-			ServerLevel level = attacker.serverLevel();
-			Entity entity = level.getEntity(attack.target);
-			if (!(entity instanceof LivingEntity target) || !target.isAlive()) {
+			if (attacker == null || attacker.serverLevel() != attack.level) {
 				continue;
 			}
 			float damage = attack.baseline * ReliquaryConfig.holyLightDamagePercent() / 100.0F;
 			if (damage <= 0.0F) {
 				continue;
 			}
-			// 两条通道各自独立掷骰：同一次命中可能出两条光柱
-			if (attack.ornament && rollPercent(attacker, Synergies.holyLightChancePercent(attacker))) {
-				applyHolyLight(level, attacker, target, damage, nowTick);
-			}
-			if (attack.weapon && rollPercent(attacker, ReliquaryConfig.holyLightChancePercentSpear())) {
-				applyHolyLight(level, attacker, target, damage, nowTick);
+			float chance = combinedChance(
+					attack.weapon ? ReliquaryConfig.holyLightChancePercentSpear() : 0,
+					attack.ornament ? Synergies.holyLightChancePercent(attacker) : 0);
+			if (rollPercent(attacker, chance)) {
+				applyHolyLight(attack, attacker, damage, nowTick);
 			}
 		}
 	}
 
-	/** 落地圣光伤害（先清无敌帧）并打出光柱与爆发 */
-	private static void applyHolyLight(ServerLevel level, ServerPlayer attacker, LivingEntity target, float damage,
-			long nowTick) {
-		if (damage <= 0.0F) {
-			return;
-		}
+	private static float combinedChance(int weapon, int ornament) {
+		return weapon + (100 - weapon) * ornament / 100.0F;
+	}
+
+	/** 投矛的两路概率随同一次落点结算。 */
+	public static boolean rollSpearImpact(ServerPlayer attacker) {
+		int ornament = CurioHelper.wears(attacker, SummyReliquary.HOLY_LIGHT.get())
+				? Synergies.holyLightChancePercent(attacker) : 0;
+		return ReliquaryConfig.enableHolyLight()
+				&& rollPercent(attacker, combinedChance(ReliquaryConfig.holyLightChancePercentSpear(), ornament));
+	}
+
+	/** 对主目标使用完整伤害，余波只命中附近符合资格的次目标。 */
+	private static void applyHolyLight(Attack attack, ServerPlayer attacker, float damage, long nowTick) {
+		ServerLevel level = attack.level;
+		Entity entity = level.getEntity(attack.target);
+		LivingEntity primary = entity instanceof LivingEntity living && living.isAlive() ? living : null;
+		Vec3 top = primary != null ? columnTop(primary) : attack.from;
+		Vec3 center = primary != null ? columnBottom(primary) : attack.to;
+		double radius = ReliquaryConfig.holyLightRadius();
+		float secondaryDamage = damage * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
+		DamageSource source = holyLightSource(level, attacker);
+
 		triggerCount++;
 		lastDamage = damage;
-		// 无视无敌帧：和启示之光 / 救恩同一套做法
+		if (primary != null) {
+			hurt(primary, source, damage);
+		}
+		if (radius > 0 && secondaryDamage > 0) {
+			AABB area = new AABB(center, center).inflate(radius);
+			for (LivingEntity nearby : level.getEntitiesOfClass(LivingEntity.class, area,
+					target -> !target.getUUID().equals(attack.target) && !attacker.isAlliedTo(target)
+							&& Godhead.isAuraTarget(attacker, target))) {
+				if (nearby.getBoundingBox().distanceToSqr(center) <= radius * radius) {
+					hurt(nearby, source, secondaryDamage);
+				}
+			}
+		}
+		spawnColumn(level, attack.target, top, center, nowTick + COLUMN_LINGER_TICKS);
+	}
+
+	private static void hurt(LivingEntity target, DamageSource source, float damage) {
 		target.invulnerableTime = 0;
-		TrueDamageLimits.hurt(target, holyLightSource(level, attacker), damage);
-		spawnColumn(level, target, nowTick + COLUMN_LINGER_TICKS);
+		TrueDamageLimits.hurt(target, source, damage);
 	}
 
 	private static DamageSource holyLightSource(ServerLevel level, ServerPlayer attacker) {
@@ -264,7 +299,7 @@ public final class HolyLightEffect {
 	}
 
 	/** 掷点：自检可用 {@link #setForcedRoll} 强制结果 */
-	private static boolean rollPercent(ServerPlayer attacker, int chancePercent) {
+	private static boolean rollPercent(ServerPlayer attacker, float chancePercent) {
 		if (forcedRoll != null) {
 			return forcedRoll;
 		}
@@ -274,13 +309,11 @@ public final class HolyLightEffect {
 
 	// ==================== 光柱与爆发 ====================
 
-	private static void spawnColumn(ServerLevel level, LivingEntity target, long endTick) {
-		Vec3 from = columnTop(target);
-		Vec3 to = columnBottom(target);
+	private static void spawnColumn(ServerLevel level, UUID target, Vec3 from, Vec3 to, long endTick) {
 		drawColumn(level, from, to);
 		// 爆发：与救恩完全相同的"8 颗环绕 + 1 颗 FLASH"，位置改到目标碰撞箱底部
 		spawnBurst(level, to);
-		COLUMNS.add(new Column(level, target.getUUID(), from, to, endTick));
+		COLUMNS.add(new Column(level, target, from, to, endTick));
 	}
 
 	/** 光柱起点：目标碰撞箱顶部 + 7 格 */

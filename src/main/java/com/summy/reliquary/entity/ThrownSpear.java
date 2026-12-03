@@ -3,6 +3,7 @@ package com.summy.reliquary.entity;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.Godhead;
+import com.summy.reliquary.effect.HolyLightEffect;
 import com.summy.reliquary.effect.RevelationBeam;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -17,6 +18,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -77,6 +79,8 @@ public class ThrownSpear extends AbstractArrow {
 	private int stuckTicks;
 	/** 落点圣光爆发是否已经放过了（避免实体 / 方块双触发） */
 	private boolean burstDone;
+	/** 原版箭矢选中的实体碰撞点，限本刻使用。 */
+	private Vec3 entityImpact;
 	/**
 	 * 1.8.6：命中时算好的"定格位置"（撞击点沿来向回退 {@value #STICK_BACKOFF} 格）。
 	 *
@@ -143,9 +147,29 @@ public class ThrownSpear extends AbstractArrow {
 
 	// ==================== 命中 ====================
 
+	public static boolean isResolvingImpact(Entity attacker) {
+		ThrownSpear spear = RESOLVING_SPEAR.get();
+		return spear != null && spear.getOwner() == attacker;
+	}
+
+	@Override
+	protected EntityHitResult findHitEntity(Vec3 from, Vec3 to) {
+		EntityHitResult hit = super.findHitEntity(from, to);
+		entityImpact = null;
+		if (hit != null) {
+			// 与原版 ProjectileUtil 的碰撞余量一致，保留原版对目标的选择。
+			AABB collider = hit.getEntity().getBoundingBox().inflate(0.3F);
+			entityImpact = collider.clip(from, to).orElse(collider.contains(from) ? from : hit.getLocation());
+		}
+		return hit;
+	}
+
 	@Override
 	protected void onHitEntity(EntityHitResult result) {
 		Entity target = result.getEntity();
+		Vec3 impact = entityImpact != null ? entityImpact : result.getLocation();
+		Entity recipient = target instanceof EnderDragonPart part ? part.getParent() : target;
+		LivingEntity primary = recipient instanceof LivingEntity living ? living : null;
 		Entity owner = getOwner();
 		DamageSource source = null;
 		if (owner instanceof Player player) {
@@ -183,7 +207,7 @@ public class ThrownSpear extends AbstractArrow {
 		recordImpact(result.getLocation());
 		markLanded();
 		playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
-		holyBurst(result.getLocation());
+		holyBurst(impact, primary);
 	}
 
 	@Override
@@ -192,7 +216,7 @@ public class ThrownSpear extends AbstractArrow {
 		recordImpact(result.getLocation());
 		markLanded();
 		playSound(SoundEvents.TRIDENT_HIT_GROUND, 1.0F, 1.0F);
-		holyBurst(result.getLocation());
+		holyBurst(result.getLocation(), null);
 	}
 
 	/**
@@ -245,7 +269,7 @@ public class ThrownSpear extends AbstractArrow {
 	 * 落点圣光爆发（1.7.9）：白色爆发粒子 + 中心光点 + 爆炸音效，
 	 * 并对半径内与神性光环同口径的敌人各打一次圣光真伤。
 	 */
-	private void holyBurst(Vec3 center) {
+	private void holyBurst(Vec3 center, LivingEntity primary) {
 		if (burstDone || center == null) {
 			return;
 		}
@@ -266,15 +290,22 @@ public class ThrownSpear extends AbstractArrow {
 			return;
 		}
 		double radius = com.summy.reliquary.effect.Synergies.holyBurstRadius(caster);
+		double innerRadius = ReliquaryConfig.holyLightRadius();
+		float bonus = HolyLightEffect.rollSpearImpact(caster) ? damage * 0.5F : 0.0F;
+		float secondaryBonus = bonus * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
+		// 实体直击点可能属于龙的部件，因此主目标独立结算，再在范围内跳过父实体。
+		if (primary != null && Godhead.isAuraTarget(caster, primary)) {
+			RevelationBeam.applyTrueDamage(serverLevel, caster, primary, damage + bonus, "holy_light_burst", true);
+		}
 		AABB area = new AABB(center, center).inflate(radius);
 		for (LivingEntity target : serverLevel.getEntitiesOfClass(LivingEntity.class, area,
-				entity -> Godhead.isAuraTarget(caster, entity))) {
-			if (target.getBoundingBox().distanceToSqr(center) > radius * radius) {
-				continue;
+				entity -> entity != primary && Godhead.isAuraTarget(caster, entity))) {
+			double distanceSquared = target.getBoundingBox().distanceToSqr(center);
+			if (distanceSquared <= radius * radius) {
+				float amount = damage + (innerRadius > 0 && distanceSquared <= innerRadius * innerRadius
+						? secondaryBonus : 0.0F);
+				RevelationBeam.applyTrueDamage(serverLevel, caster, target, amount, "holy_light_burst", true);
 			}
-			// 圣光真伤：不吃倍率、无视无敌帧（applyTrueDamage 会先把 invulnerableTime 清零）
-			// 独立的真伤类型：bypasses_armor / effects / enchantments / resistance 全开
-			RevelationBeam.applyTrueDamage(serverLevel, caster, target, damage, "holy_light_burst", true);
 		}
 	}
 
@@ -298,7 +329,7 @@ public class ThrownSpear extends AbstractArrow {
 
 	/** 自检用：直接触发一次落点圣光爆发 */
 	public void burstForTest(Vec3 center) {
-		holyBurst(center);
+		holyBurst(center, null);
 	}
 
 	/** 自检用：是否已经落地 */

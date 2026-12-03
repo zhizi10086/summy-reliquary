@@ -211,7 +211,10 @@ public final class ReliquaryConfig {
 	private static final ModConfigSpec.IntValue HOLY_LIGHT_CHANCE_PERCENT_GODHEAD;
 	/** 圣光：以命中伤害为基准的百分比 */
 	private static final ModConfigSpec.IntValue HOLY_LIGHT_DAMAGE_PERCENT;
-	/** 圣光：手持圣光短矛时的独立触发几率（百分比，1.7.9） */
+	/** 圣光余波与投掷强化的半径和次目标系数。 */
+	private static final ModConfigSpec.DoubleValue HOLY_LIGHT_RADIUS;
+	private static final ModConfigSpec.IntValue HOLY_LIGHT_SECONDARY_PERCENT;
+	/** 两把长矛触发圣光的基础概率（%）。 */
 	private static final ModConfigSpec.IntValue HOLY_LIGHT_CHANCE_PERCENT_SPEAR;
 	/** 炽天使之枪投掷命中：落点圣光爆发的真伤点数（1.7.9） */
 	private static final ModConfigSpec.IntValue HOLY_LIGHT_BURST_DAMAGE;
@@ -913,9 +916,13 @@ public final class ReliquaryConfig {
 				.comment("同时佩戴神性时的圣光触发概率（%）")
 				.defineInRange("holy_light_chance_percent_godhead", 25, 0, 100);
 		HOLY_LIGHT_DAMAGE_PERCENT = builder.comment("圣光伤害占本次命中减伤前伤害的比例（%）")
-				.defineInRange("holy_light_damage_percent", 120, 0, 10000);
+				.defineInRange("holy_light_damage_percent", 150, 0, 10000);
+		HOLY_LIGHT_RADIUS = builder.comment("圣光余波与投掷强化的半径（格）")
+				.defineInRange("holy_light_radius", 1.75D, 0.0D, 64.0D);
+		HOLY_LIGHT_SECONDARY_PERCENT = builder.comment("次目标承受的圣光余波或投掷强化比例（%）")
+				.defineInRange("holy_light_secondary_percent", 85, 0, 100);
 		HOLY_LIGHT_CHANCE_PERCENT_SPEAR = builder
-				.comment("圣光短矛自身的圣光触发概率（%）")
+				.comment("圣光短矛命中与炽天使之枪投掷撞击的基础圣光概率（%）")
 				.defineInRange("holy_light_chance_percent_spear", 10, 0, 100);
 		HOLY_LIGHT_BURST_DAMAGE = builder
 				.comment("炽天使之枪投掷爆发伤害（点）")
@@ -2229,10 +2236,18 @@ public final class ReliquaryConfig {
 	}
 
 	public static int holyLightDamagePercent() {
-		return intOr(HOLY_LIGHT_DAMAGE_PERCENT, 120);
+		return intOr(HOLY_LIGHT_DAMAGE_PERCENT, 150);
 	}
 
-	/** 圣光：手持圣光短矛时的独立触发几率（百分比，1.7.9） */
+	public static double holyLightRadius() {
+		return doubleOr(HOLY_LIGHT_RADIUS, 1.75D);
+	}
+
+	public static int holyLightSecondaryPercent() {
+		return intOr(HOLY_LIGHT_SECONDARY_PERCENT, 85);
+	}
+
+	/** 两把长矛触发圣光的基础概率（%）。 */
 	public static int holyLightChancePercentSpear() {
 		return intOr(HOLY_LIGHT_CHANCE_PERCENT_SPEAR, 10);
 	}
