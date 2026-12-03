@@ -46,12 +46,12 @@ $recipeCount = (Get-ChildItem -LiteralPath $recipeDir -Filter '*.json').Count
 $advancementDirName = if (Test-Path -LiteralPath (Join-Path $ProjectRoot 'src\main\resources\data\summy-reliquary\advancements')) { 'advancements' } else { 'advancement' }
 $advancementDir = Join-Path $ProjectRoot ('src\main\resources\data\summy-reliquary\' + $advancementDirName)
 $advancementCount = (Get-ChildItem -LiteralPath $advancementDir -Filter '*.json').Count
-$allSections = @(Select-String -Path $configJava -Pattern '\.push\("' |
-        ForEach-Object { ($_.Line -replace '.*\.push\("([a-z_]+)".*', '$1') } |
-        Sort-Object -Unique)
-$sectionCount = $allSections.Count
-# 配置键数：按源码 `ReliquaryConfig` 里的 `.define*` 调用数统计（分段的同名键各算一个）
-$configKeyCount = (Select-String -Path $configJava -Pattern '\.define(?:InRange|Enum|Int|Boolean|Double)?\("').Count
+$configSource = [System.IO.File]::ReadAllText($configJava)
+$sectionCount = [regex]::Matches($configSource, '\.push\("[a-z0-9_]+"\)').Count
+$rootSections = [regex]::Matches($configSource, '\.translation\("config\.summy_reliquary\.group\.([a-z0-9_]+)"\)') |
+    ForEach-Object { $_.Groups[1].Value }
+# 列表等定义方法也计入配置键数，同名的不同路径各计一个。
+$configKeyCount = [regex]::Matches($configSource, '\.define\w*\(\s*"').Count
 
 # 单段键数（例：golden_razor 段）：取 `.push("<段名>")` 到下一个 `builder.pop()` 之间的 `.define*` 数
 function Get-SectionKeyCount([string]$path, [string]$section) {
@@ -151,9 +151,9 @@ foreach ($lang in @('zh_cn', 'en_us')) {
 }
 
 Write-Host '检查 README 配置章覆盖…'
-$missingSections = @($allSections | Where-Object { $readmeText -notmatch ('\[' + [regex]::Escape($_) + '\]') })
+$missingSections = @($rootSections | Where-Object { $readmeText -notmatch ('\[' + [regex]::Escape($_) + '\]') })
 if ($missingSections.Count -gt 0) {
-    Add-Problem ("README 配置章缺少配置段：" + ($missingSections -join ', '))
+    Add-Problem ("README 配置章缺少一级目录：" + ($missingSections -join ', '))
 }
 
 Write-Host '检查 README 结构（概述 / 进度表 / 旧表述）…'

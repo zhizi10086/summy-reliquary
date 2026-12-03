@@ -3,6 +3,7 @@ package com.summy.reliquary;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.MapCodec;
 import com.summy.reliquary.config.ReliquaryConfig;
+import com.summy.reliquary.config.ReliquaryConfigMigration;
 import com.summy.reliquary.attribute.ReliquaryAttributes;
 import com.summy.reliquary.advancement.ReliquaryTrigger;
 import com.summy.reliquary.item.BangBangHaloItem;
@@ -520,7 +521,7 @@ public class SummyReliquary {
 		// 1.21.1 强类型 Payload 网络通道
 		modBus.addListener(ReliquaryNetworking::registerPayloadHandlers);
 
-		// 配置：只有吸附半径一项，直接用文件编辑（config/summy_reliquary-common.toml）
+		ReliquaryConfigMigration.migrate(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		modContainer.registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
 
 		LOGGER.info("[Summy Reliquary] 初始化完成（NeoForge + Curios）");

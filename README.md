@@ -57,7 +57,7 @@ Summy Reliquary 是一个以 **Curios** 为前置的七罪主题饰品与武器�
 | 生死逆转 | 誓约 | 生形态以致死伤害转死形态；死形态 20 秒、伤害 1.5→2.0（5%/秒，10 秒封顶）、移速 / 攻速 +25%，累计击杀权重达到 10 后锁定复活资格，但必须等倒计时归零才满血复活，复活冷却 30 秒。进入死形态时生成灵魂粒子并播放低沉灵魂逃逸声，成功复活时生成不死图腾 / 末地烛粒子并播放紫水晶音效。顶部平滑 Boss 条显示死形态倒计时与 `当前权重/10`，死形态期间左右与底部暗红、顶部完全留空，最后 5 秒未达标时轻微脉冲；死形态内被直接打死或超时处决，重生后都会翻转回生形态，并从重生时开始完整 30 秒冷却。真实摘下触发的处决不会暂存或补发物品，按普通死亡规则掉落或丢失 |
 | 慈善捆绑包 | 护符（Curios 自带） | 佩戴时，击杀生物或开启宝箱有 **50%** 几率额外生成一次奖励。击杀会完整重掷实体战利品表并复制最终经验；开箱会把下一次开箱合并到本次。双箱两半分别重掷，但每次物理开箱最多形成原始与额外两个阶段；额外结果优先填入容器，满箱时掉在容器旁。其他模组通过 Global Loot Modifier 加入的战利品会正常参与重掷；直接追加到 `LivingDropsEvent` 的成品会额外复制一份，但命中 `#summy-reliquary:humbleing_bundle_excluded` 的物品不会复制。自然箱每次阶段另有 **5%** 产出本体，无保底、不要求佩戴。详细边界见 JEI 信息页 |
 | 神圣干预 | 誓约 | **天使标记**。减伤后、吸收前反伤 50%；R 沿完整视线方向展开 5×3、15 秒的固定屏障，拦敌方投射物与爆炸射线，玩家投射物穿过 +30% |
-| 神圣裁决 | 誓约 | **天使标记**。攻击命中 20% 施加 7 秒裁决；R 释放半径 8、21 点爆炸并施加 21 秒。目标状态栏显示“神圣裁决”图标与倒计时。爆炸默认不吃增伤；开启 `[combat] exact_damage_gets_multiplier` 后同时享受 SR 全伤乘区与 SE 死神祝福，并按乘区后金额破限伤。被动附伤取目标最大生命 4% 与攻击者最大生命 150% 的较低值，以独立真伤结算，仅满攻击冷却 / 满蓄力弓 / 已装填弩触发；始终不吃任何增伤 |
+| 神圣裁决 | 誓约 | **天使标记**。攻击命中 20% 施加 7 秒裁决；R 释放半径 8、21 点爆炸并施加 21 秒。目标状态栏显示“神圣裁决”图标与倒计时。爆炸默认不吃增伤；开启 `[combat_rules.true_damage] exact_damage_gets_multiplier` 后同时享受 SR 全伤乘区与 SE 死神祝福，并按乘区后金额破限伤。被动附伤取目标最大生命 4% 与攻击者最大生命 150% 的较低值，以独立真伤结算，仅满攻击冷却 / 满蓄力弓 / 已装填弩触发；始终不吃任何增伤 |
 | 血债祭坛 | 誓约 | **恶魔标记**。护甲、保护、抗性等常规减伤后，剩余伤害立即减半，另一半在 5 秒内以 `summy-reliquary:blood_debt` 真实伤害静默偿还；单段 ≤1.0 不生成。R 以“生命 −1”按 2×换取独立血债盾，界面显示为原版黄心；血债盾上限只计算自身，接近上限时只消耗补满剩余空间所需的生命。还款顺序为原版吸收 → 血债盾 → 魂心 → 黑心 → 生命。独立账本不会把血债消费混入 SE 等吸收池记账；原版吸收仍按正常伤害顺序先消耗。击杀减债、BOSS 清债 |
 | 厄咒之印 | 誓约 | **恶魔标记**。普通伤害 20% 或 R 扇形施加诅咒，目标状态栏显示“厄咒”图标与倒计时；R 会绘制与实际判定一致的 3D 锥形粒子轮廓。目标受伤 +50%；将受咒目标所受伤害的 50% 转移给同维度、距受击位置 12 格内的其他受咒目标，可破限伤；每个接收者每刻只承受范围内最高的一笔，默认仅非玩家接收。转移不递归、不重复施加、不吃增伤 |
 
@@ -73,7 +73,7 @@ JEI 另提供 11 个系统型信息主题，覆盖七罪与赎罪、撒旦圣经
 | 仪式法袍 | 背饰（Curios 自带） | **签约后才能佩戴与查阅**（没签过约时只显示名字 + 一行提示）；配方：金锭×3 + 黑色羊毛×5 + 下界合金碎片（未签约时 JEI 查不到、强合会被收走并退料）。佩戴时：**黑心容量 +2 心**、**攻击力 +2（加法，与五芒星同款）**、**邪恶每日自然衰减 5 → 3** |
 | 撒旦圣经 | 魂印 | **已签约 + 七罪全部激活时，魂印栏里的七罪之源自动转化而来**（注意与五芒星不同：这里要求**七项全部处于已激活、未赎罪**；签约会把"已赎罪"重置成"未激活"，所以重新激活那几项就能转化）（不是刷出来的；**转化必须佩戴契约**）。佩戴时：**继承七罪的全部加成（按「激活档」：怠惰抗性 I、暴怒上限 1.5）、屏蔽全部负面**（傲慢的受伤 +50%、贪婪的一成惩罚、暴食四条负面、暴怒自伤、色欲护甲削弱等全部失效，但触发计数仍只认七罪之源）；**「光环」属性归零**；**黑心容量 +1 心**、**每 30 秒补满黑心**、**黑心被击碎（池子归零）时对 18 格内敌人造成 24 点伤害**（佩戴咒印时升到 40）。与七罪之源/美德同款：非创造摘不下、死亡不掉、禁止右键快捷佩戴 |
 | 「6」（six） | — | 签约没收灵台部件时的补偿物；**3×「6」无序合成 → 咒印** |
-| 复仇之魂 | 加护 | **恶魔线**门槛：需要**恶魔标记** + 邪恶度 **100** 已解锁（未满足时只显示名字 + 一行提示）；配方：烈焰粉×4 + 灵魂沙×4 + 下界合金碎片，3×3（未解锁时 JEI 查不到、强合会被收走并退料）。佩戴时**每秒**对 **3 格**内与神性光环同口径的敌人造成 **6 点狱火伤害**（`summy-reliquary:hellfire`：无视护甲；保护附魔与抗性照常生效；护甲穿不穿都一样）；脚下有一圈**逆时针旋转的火焰粒子**（与救恩的电火花边界同款平滑度、方向相反）。具体数值走 `[demon_pact] vengeful_hellfire_damage / vengeful_hellfire_radius` |
+| 复仇之魂 | 加护 | **恶魔线**门槛：需要**恶魔标记** + 邪恶度 **100** 已解锁（未满足时只显示名字 + 一行提示）；配方：烈焰粉×4 + 灵魂沙×4 + 下界合金碎片，3×3（未解锁时 JEI 查不到、强合会被收走并退料）。佩戴时**每秒**对 **3 格**内与神性光环同口径的敌人造成 **6 点狱火伤害**（`summy-reliquary:hellfire`：无视护甲；保护附魔与抗性照常生效；护甲穿不穿都一样）；脚下有一圈**逆时针旋转的火焰粒子**（与救恩的电火花边界同款平滑度、方向相反）。具体数值走 `[demon_path.vengeful_spirit] vengeful_hellfire_damage / vengeful_hellfire_radius` |
 | 咒印 | 灵台 | **恶魔线**门槛：需要**恶魔标记** + 邪恶度 **300** 已解锁；获取途径是 **3×「6」无序合成**（签约没收灵台部件时也会按数量补偿「6」/咒印）。效果＝**天使线灵台套装的全套**（生命 +10、套装受伤 −20%、发光与对发光 +10%、**20% 免死**）＋ **灵魂的 +3 魂心转化成本 3 心黑心**；佩戴期间**邪恶度不再自然衰减**、**黑心碎裂伤害 24 → 40**（**与亚巴顿同戴 → 60**）。**1.7.10 联动**：佩戴时**强化斩击**会额外触发一次黑心爆发伤害（半径 18、数值同上；不动黑心池与补满计时） |
 | 夜之幽魂 | 加护 | **恶魔线**门槛：需要**恶魔标记** + 邪恶度 **500** 已解锁（未满足时只显示名字 + 一行提示）；配方：幻翼膜×4 + 末影珍珠×2 + 灵魂沙×1 + 下界合金碎片 + 碎心×1，3×3。佩戴时：**移动速度 +20%**、**获得创造飞行**（速度为原版的一半；与终末天启共用同一套飞行逻辑，同时佩戴**不叠加**，全部卸下才收回飞行） |
 | 硫磺火 | 启示之座 | **恶魔线**门槛：需要**恶魔标记** + 邪恶度 **666** 已解锁（与伯列恒之星 / 终末天启 / 神性同一格，天然互斥）。**长按 V 1.5 秒**发射**恶魔之焰**：长 **18 格**、半径 **2 格**、持续 **1.3 秒**，每 **0.1 秒**对路径内单位造成 **6 点狱火（真伤：无视护甲/保护/抗性，先扣黄血，无视无敌帧）**，冷却 **6 秒**；粒子是火焰 + 灵魂火、音效是烈焰使者的射击与打火石。配方：烈焰棒×4 + 龙息×2 + 灵魂沙×1 + 碎心×1 + 下界之星，3×3（恶魔标记 + 邪恶 666 解锁后才在 JEI 可见，未解锁强合会被收走并退料）；666 会永久锁定天使线，所以「拿到之后无法忏悔」是设计行为 |
@@ -456,192 +456,20 @@ Kilt 组合升级到 0.19.5 + 20.1.20；仍卡就在卡住时抓一份线程快�
 
 ## 配置
 
-直接编辑 `config/summy_reliquary-common.toml`（改完自动热加载），所有数值都可调：
+编辑当前实例的 `config/summy_reliquary-common.toml`。2.0.3 首次启动会自动迁移旧配置，备份与原文件放在同一目录，后缀为 `.before-layout-2.0.3.bak`。
 
-```toml
-[maid]
-	#邦邦女仆状态下吸附掉落物的半径，单位：格；范围 1-32，默认 10
-	radius = 10
+| 一级分组 | TOML 路径 | 常用设置 |
+| --- | --- | --- |
+| 通用与获取 | `[general]` | 起始饰品、誓约掉落、慈善捆绑包及共用画面 |
+| 战斗结算 | `[combat_rules]` | 无敌帧、真伤补差、攻击规则与战斗日志 |
+| 七罪与七德 | `[sins_and_virtues]` | 单罪条件和效果、美德、纯洁无瑕与光环 |
+| 天使路线 | `[angel_path]` | 圣光、圣心、神性、灵台和启示之光 |
+| 恶魔路线 | `[demon_path]` | 恶魔契约、邪恶度、签约与各件饰品 |
+| 誓约与武器 | `[covenants_and_weapons]` | 誓约能力、仪式武器及武器找回 |
 
-[sins]             # 七罪效果（该段共 37 个键 = 34 项 + 总开关 + 「纯洁无瑕」判据 2 键）
-                   # 傲慢：pride_kill_required(10) / pride_damage_per_percent(1.0) / pride_incoming_damage_percent(50)
-                   # 嫉妒：envy_observe_radius(16) / envy_bonus_percent(50) / envy_hostile_radius(8)
-                   #        / envy_hostile_refresh_ticks(20)
-                   # 暴怒：wrath_kill_required(100) / wrath_random_min(0.5) / wrath_random_max(1.5)
-                   #        / wrath_random_max_redeemed(2.0) / wrath_self_hit_percent(15)
-                   # 怠惰：sloth_sleep_required(3) / sloth_sleep_before_hour(20) / sloth_resistance_amplifier(0)
-                   #        / sloth_resistance_amplifier_redeemed(1) / sloth_slowdown_percent(20)
-                   # 贪婪：greed_diamond_threshold(36) / greed_damage_per_diamond_percent(1)
-                   #        / greed_damage_cap_percent(64) / greed_low_diamond_damage_factor(0.10)
-                   #        / greed_death_diamond_min(3) / greed_death_diamond_max(8)
-                   # 暴食：gluttony_meal_required(10) / gluttony_saturation_threshold(8.0)
-                   #        / gluttony_kill_heal(2.0) / gluttony_kill_food(1) / gluttony_food_cap(18)
-                   #        / gluttony_drain_seconds(20) / gluttony_weak_food_threshold(10)
-                   # 色欲：lust_breed_required(10) / lust_strip_armor_percent(15)
-                   #        / lust_armor_reduction_percent(30) / lust_self_strip_percent(15)
-                   # 默认值变更：wrath_kill_required 50 → 100、gluttony_meal_required 5 → 10、
-                   #                  gluttony_saturation_threshold 6.0 → 8.0（**已有配置文件里的旧值不会被自动改写**，
-                   #                  想让实机生效请手动改成新值或删掉这三行）
-                   # 纯洁无瑕（1.7.10 收尾）：flawless_min_wearing_percent(99，击杀末影龙要求的最低佩戴率%)
-                   #                        flawless_unworn_grace_seconds(120，开局宽限秒数)
-[virtues]          # 美德加成（生效条件：佩戴美德且七罪全部已赎清）：
-                   # enable_virtue_effects(true) / humility_damage_bonus_percent(15)
-                   # charity_speed_percent_per_drop(2) / charity_speed_cap_percent(10) / charity_duration_seconds(30)
-                   # chastity_durability_per_second(1) / kindness_heal_per_second(1.0) / kindness_radius(7)
-                   # patience_bonus_percent_per_hit(6) / patience_cap_percent(30) / patience_reset_seconds(4)
-                   # diligence_speed_percent(10)
-[start]            # 首次发放：grant_items(默认 true) / auto_equip_source_of_sins(默认 false)
-[spirit_altar]     # 灵台：body_health / body_set_damage_reduction_percent / glow_radius(默认 24)
-                   #        mind_bonus_percent / soul_hearts / absorption_per_soul_heart(默认 2.0)
-                   #        soul_refresh_seconds / death_immunity_percent(默认 20，取代旧的 projectile_immunity_percent)
-#        enable_soul_heart_hud(默认 true，1.6.1：用自绘蓝心覆盖原版黄心的对应位置)
-                   # 魂心独立池的破碎效果：
-                   #        soul_shatter_radius(7) / soul_shatter_knockback(2.0) / soul_shatter_invulnerable_seconds(5.0)
-                   # 魂心 / 黑心 HUD 的行位（1.8.5）：soul_heart_hud_layout(默认 auto)
-                   #        auto = 检测到「经典状态条 Classic Bar」按实际条位锚定、检测到 Mantle 按单排血条处理
-                   #        可选 vanilla / single_row / classic_row；两个加载器（Fabric 与 Forge）的模组清单都会查
-                   #        soul_heart_hud_offset_y(默认 0、范围 -40~40，正数下移) —— 用于微调条位对齐
-[habit]            # 修女服：enable_habit(true) / habit_soul_hearts(2) / habit_armor(2.0)
-                   #        habit_charge_percent(10) / habit_charge_min_seconds(1.0) / habit_charge_interval_ticks(10)
-[betrayal]         # 背叛：enable_betrayal(true) / betrayal_radius(8) / betrayal_chance_per_tick(0.5)
-                   #        betrayal_min_enemies(2) / betrayal_taunt_seconds(18) / betrayal_cooldown_seconds(5)
-[life_death]       # 生死逆转：enable_life_death(true) / death_form_seconds(20) / death_form_damage_base(1.5)
-                   #        death_form_damage_step_percent(5) / death_form_damage_cap(2.0)
-                   #        death_form_move_speed_percent(25) / death_form_attack_speed_percent(25)
-                   #        revive_kill_required(10) / boss_weight_default(10) / cooldown_seconds(30) / kill_weights
-[divine_intervention] # 神圣干预：enable_divine_intervention(true) / reflect_percent(50)
-                   #        barrier_distance(1；沿完整视线方向) / barrier_width(5) / barrier_height(3) / barrier_seconds(15)
-                   #        barrier_edge_particles_per_tick(24；实际还会按屏障周长保证每格约 1.5 点)
-                   #        player_projectile_damage_percent(30) / cooldown_seconds(60)
-[sacred_verdict]   # 神圣裁决：enable_sacred_verdict(true) / proc_chance_percent(20) / proc_seconds(7)
-                   #        cast_range(200) / cast_radius(8) / cast_damage(21) / cast_mark_seconds(21)
-                   #        bonus_damage_percent(4) / bonus_player_max_health_percent(150) / cooldown_seconds(60)
-[blood_debt_altar] # 血债祭坛：enable_blood_debt_altar(true) / damage_reduction_percent(50)
-                   #        defer_seconds(5) / min_deferred_damage(1.0) / active_absorb_percent(200)
-                   #        absorb_cap_max_health_percent(200；仅血债盾自身) / kill_reduce_seconds(1.0)
-                   #        extra_boss_entities / extra_hostile_entities / cooldown_seconds(30)
-[hex_seal]         # 厄咒之印：enable_hex_seal(true) / proc_chance_percent(20) / proc_seconds(12)
-                   #        cast_angle_degrees(90) / cast_range(12) / cast_seconds(30)
-                   #        damage_taken_percent(50) / transfer_percent(50) / transfer_radius(12) / players_receive_transfer_damage(false)
-                   #        spread_radius(6) / cooldown_seconds(60)
-[covenant_acquisition] # 誓约五件获取：enable_covenant_loot(true) / loot_chance_percent(15) / pity_chests(10)
-                   #        无阵营仅尝试生死逆转且不累计保底；天使 / 恶魔路线各自保存连续失败数
-[humbleing_bundle] # 慈善捆绑包：enable_humbleing_bundle(true) / extra_loot_chance_percent(50)
-                   #        natural_loot_chance_percent(5；原始与额外开箱 pass 各独立判定一次)
-[the_halo]         # 光环：max_health / attack_damage / attack_speed / armor / armor_toughness
-                   #        movement_percent / break_speed_percent
-                   #        sin_multiplier(默认 0.5) / virtue_multiplier(默认 2.0)
-[devil_crown]      # 恶魔王冠（护符栏）：enable_devil_crown(true) / movement_percent(20) / attack_speed(0.4)
-                   #        / melee_damage(6.0) / max_health(-4.0) / armor(-4.0) / armor_toughness(-4.0)
-                   #        / damage_per_lost_decile_percent(3.0) / damage_bonus_cap_percent(15.0)
-[revelation]       # 启示之座：reveal_seconds / coordinate_radius / attack_speed_percent / damage_percent
-                   #            / final_soul_hearts / flight_speed_multiplier / transform_radius / transform_seconds
-                   #            / transform_max_move_blocks
-                   #            / beam_length / beam_radius / beam_damage_per_tick / beam_duration_seconds
-                   #            / beam_damage_interval_seconds / beam_charge_seconds / beam_cooldown_seconds
-                   #            / beam_broadcast_radius / charge_fov_scale(默认 0.15)
-[blessing]         # 加护（2 格）：救恩领域
-                   # salvation_radius(3.0) / salvation_extended_radius(4.0) / salvation_lock_seconds(1.0)
-                   # / salvation_damage(7) / salvation_cooldown_seconds(0.5)
-[holy_light]       # 圣光：enable_holy_light(true) / holy_light_chance_percent(15)
-                   # / holy_light_damage_percent(120，以"各类倍率后、减伤前"的命中伤害为基准)
-                   #   holy_light_chance_percent_godhead(25，同时佩戴神性时的几率)
-[holy_mantle]      # 神圣斗篷：enable_holy_mantle(true) / holy_mantle_invulnerable_seconds(1.0)
-                   #   holy_mantle_invulnerable_seconds_godhead(1.5，同时佩戴神性时的无敌秒数)
-[sacred_heart]     # 圣心：max_health(10) / armor(5) / armor_toughness(5) / attack_speed(0.5)
-                   # / movement_percent(15) / break_speed_percent(15) / damage_percent(30)
-                   #   arrow_homing_radius_godhead(12.0，同时佩戴神性时的追踪半径)
-                   # / arrow_homing_radius(8) / enable_arrow_homing(true)
-[godhead]          # 神性：enable_godhead(true) / beam_charge_seconds(1.5) / beam_cooldown_seconds(5.0)
-                   # / beam_radius(3) / beam_length(35) / salvation_radius(5.0) /
-                   # aura_radius(8.0) / aura_damage(2) / damage_percent(20)
-[combat]           # 战斗手感：enable_invulnerability_change
-                   # invulnerability_ticks(默认 5 = 一般受伤的有效窗口 0.25 秒；字段值会写成 窗口+10)
-                   # 两档窗口 / 汇总日志：
-                   # invulnerability_ticks_frame_damage(默认 10 = 帧伤与持续环境伤害，回到原版口径 0.5 秒)
-                   # frame_damage_ids(默认空，把其它模组的持续伤害也归到 10 tick 档)
-                   # log_iframe_throttle(默认 true，每 5 秒汇总一条"尝试/落地/被挡下 + 来源")
-                   # log_damage_pools(新配置文件默认 true；旧配置里可能是 false，排查池子时记得改成 true)
-                   # max_attack_speed(默认 4.0，攻速属性整体上限)
-                   # affect_target_dummies(默认 true：救恩领域 / 神性光环也打训练人偶)
-                   # clear_iframes_after_true_damage(默认 true：真伤落地后再清一次保护帧)
-                   # exact_damage_gets_multiplier(默认 false：定值真伤增伤与 SE 死神祝福的唯一权威；
-                   #   Summy Threat 的 enable_fixed_damage_boosts 必须保持 false 并删除)
-                   # true_damage_ignores_damage_limits(默认 true：真伤落地后补齐被第三方限伤削掉的差额)
-                   # true_damage_limit_affects_players(默认 false：补差是否也对玩家目标生效)
-[revelation_light] # 启示之光内部标记与心之碎片：enable_buff(true) / buff_seconds(7.0)
-                   # / enable_heart_shard_drop(true) / drop_chance_percent(0.5)
-                   # / boss_chance_percent(5) / dragon_chance_percent(20)
-                   # / log_drop_checks(true，只在"带启示之光死亡"时打印判定过程)
-[demonic_brand]    # 恶魔印记与碎心：enable_mark(true) / mark_seconds(7.0)
-                   # / enable_broken_heart_drop(true) / drop_chance_percent(0.5)
-                   # / boss_chance_percent(5) / dragon_chance_percent(20) / log_drop_checks(true)
-[pentagram]        # 五芒星（护符）：attack_damage(1.0，近战伤害加法)
-                   # / message_seconds(300，累计持有多少秒后说那句话；终身一次)
-[demon_deal]       # 恶魔交易：enable_demon_deal(true) / biome_dwell_seconds(5)
-                   # / charge_seconds(5.0) / line_delay_ticks(40 = 2 秒/行)
-                   # / error_message_cooldown_seconds(5) / charge_fov_scale(0.20)
-[demon_pact]       # 恶魔契约 / 邪恶度（1.6.0）：
-                   # enable_demon_pact(true) / villager_sacrifice_damage(10000)
-                   # black_hearts(2) / absorption_per_black_heart(2.0)
-                   # black_shatter_invulnerable_seconds(0.5，黑心池打空后的短无敌)
-                   # damage_percent(16) / attack_speed_percent(16)
-                   # health_per_curse_percent(2) / speed_per_curse_percent(2)
-                   # max_effective_curses(20) / speed_cap_percent(30)
-                   # lifesteal_curse_threshold(3) / lifesteal_percent(6)
-                   # lifesteal_per_extra_curse_percent(0.5) / lifesteal_cap_percent(12)
-                   # evil_max(1000) / evil_per_point_percent(0.1)
-                   # evil_friendly(1) / evil_neutral(0.5) / evil_hostile(0.1)
-                   # evil_warden_wither(10) / evil_dragon(20)
-                   # evil_daily_cap(100) / evil_daily_decay(5) / evil_friendly_daily_cap(20)
-                   # 仪式法袍 / 撒旦圣经：
-                   # enable_robe(true) / robe_black_hearts(2) / robe_attack_damage(2) / robe_daily_decay(3)
-                   # enable_satanic_bible(true) / satanic_bible_black_hearts(1)
-# satanic_pact_refill_seconds(30) / satanic_pact_shatter_radius(18) / satanic_pact_shatter_damage(24)
-                    # 咒印 / 复仇之魂：
-                    # mark_shatter_damage(40，佩戴咒印时的黑心碎裂伤害) / mark_stops_evil_decay(true)
-                    #   mark_shatter_damage_abaddon(60，同时佩戴亚巴顿时的碎裂伤害)
-                    # mark_black_hearts(3，咒印把灵魂的魂心转成黑心的心数)
-                    # vengeful_hellfire_damage(6) / vengeful_hellfire_radius(3)
-                    # vengeful_hellfire_radius_brimstone(4，同时佩戴硫磺火时的半径)
-                    # vengeful_hellfire_radius_abaddon(5，同时佩戴亚巴顿时；优先于硫磺火那一档)
-                   # 夜之幽魂：
-                   # night_wraith_movement_percent(20，佩戴夜之幽魂的移速加成)
-[brimstone]        # 硫磺火 · 恶魔之焰（1.6.4）：
-                    # enable_brimstone(true) / charge_seconds(1.5) / beam_length(18) / beam_radius(2)
-                    # beam_duration_seconds(1.3) / damage_per_tick(6) / damage_interval_seconds(0.1)
-                    # cooldown_seconds(6)
-[occult_eye]       # 玄秘魔眼 · 恐惧（1.6.5）：
-                    # enable_occult_eye(true) / fear_radius(24) / fear_seconds(6)
-                    # fear_affects_players(true) / fear_glow(true) / fear_glow_affects_players(true)
-# fear_damage_multiplier(1.3) / fear_darkness(true；旧键 fear_blindness 仍兼容)
-                    # fear_mining_fatigue_amplifier(2 = 挖掘疲劳 III) / fear_slowness_amplifier(5 = 缓慢 VI)
-                    # fear_weakness_amplifier(9 = 虚弱 X)
-                    # fear_freeze_with_abaddon(true，同时佩戴亚巴顿时恐惧额外"移速归零")
-[abyss_lord]       # 深渊领主 · 狱火（1.6.7）：
-                    # enable_abyss_lord(true) / hellfire_seconds(6) / hellfire_max_level(10)
-                    # hellfire_armor_percent_per_level(10 = 每级 -10% 护甲)
-                    # hellfire_damage_per_level_per_second(1 = 每级 +1 点/秒)
-                    # enable_demon_fire_immunity(true：当前恶魔线免疫火焰/岩浆/岩浆块且不着火)
-                    # hellfire_max_level_halves_resistance_with_abaddon(true，满级时压制目标抗性等级)
-[abaddon]          # 亚巴顿 · 终极（1.6.8）：
-                    # enable_abaddon(true)
-                    # beam_damage_per_tick(9) / beam_length(32) / beam_radius(3)  ← 继承并强化的恶魔之焰
-                    # revive_cooldown_seconds(1200) / revive_invulnerable_seconds(8)
-                   # aura_radius(5) / aura_damage_per_tick(6)  ← 恶魔光环
-[shadow_dash]      # 遁入暗影（献祭匕首 / 暗仪刺刀）：enable_shadow_dash(true)
-                   #    / sacrificial_duration_ticks(20) / dark_arts_duration_ticks(40)
-                   #    / sacrificial_slash_multiplier(1.0) / dark_arts_slash_multiplier(2.0)
-                   #    / contact_radius(2.0) / heavy_slash_radius(3.0) / movement_percent(100)
-                   #    / cooldown_ticks(120) / resolve_interval_ticks(2) / recovery_missing_seconds(300)
-                   #    / abaddon_duration_bonus_ticks(20) / abaddon_contact_radius_bonus(1.0) / abaddon_heavy_radius_bonus(2.0)
-[sacrifice]        # 献祭（1.8.2）：enable_sacrifice(true) / self_damage(4.0) / damage_percent(40)
-                   #            / duration_seconds(8.0) / cooldown_seconds(8)
-[divine_action]    # X 技能（神性回溯 / 亚巴顿恶魔形态，1.8.2）：charge_seconds(1.0)
-[golden_razor]     # 金刀片：enable_golden_razor(true) / razor_damage(5.0) / razor_cooldown_ticks(10)
-                   #    / razor_velocity(1.8) / razor_pierce_level(127) / razor_max_life_ticks(200)
-                   #    / razor_stuck_ticks(100，命中方块后插在原地停留 5 秒再清除)
-```
+配置共有 71 个分组、355 个条目。每个条目的用途、默认值与单位可查看生成文件内的注释。
+
+「纯洁无瑕」的佩戴率门槛可在 `[sins_and_virtues.flawless]` 中调整，键名为 `flawless_min_wearing_percent`。
 
 补充说明：
 
@@ -655,10 +483,10 @@ Kilt 组合升级到 0.19.5 + 20.1.20；仍卡就在卡住时抓一份线程快�
 - **加护共 2 格**：天使线是救恩 / 圣光 / 神圣斗篷 / 圣心（四者都**需要天使标记**，任意两件可同时佩戴、第三件没位子）；
   恶魔线是**复仇之魂（邪恶 100）/ 夜之幽魂（邪恶 500）/ 玄秘魔眼（邪恶 700）/ 深渊领主（邪恶 900）**（需要恶魔标记 + 各自邪恶度已解锁，同为 2 格、任选两件）；
   七罪阶段这一栏是 **0 格**（见栏位阶段表）。
-- **圣光**的判定基准是「各类倍率算完、目标减伤之前」的那次命中伤害：同一次攻击的分段（例如 SE 魔剑的追加魔法伤害）会**求和后只掷一次**，而**同源再打一次**（例如 SE 出其不意）算**两次独立攻击**、各自掷点；命中数量、伤害百分比都在 `[holy_light]` 里调。
+- **圣光**的判定基准是「各类倍率算完、目标减伤之前」的那次命中伤害：同一次攻击的分段（例如 SE 魔剑的追加魔法伤害）会**求和后只掷一次**，而**同源再打一次**（例如 SE 出其不意）算**两次独立攻击**、各自掷点；触发概率、范围和伤害倍率在 `[angel_path.holy_light]` 中调整。
 - **神圣斗篷**的 1 秒无敌不区分伤害来源（虚空与指令也拦），期间不刷新不叠层；因为它是先取消伤害，灵台「免死」几乎不会被触发。
-- **圣心 / 神性 / 契约与邪恶度的加伤**：三者是**同一个「全伤害最终倍率」乘区**（相加后再乘：圣心 +30% / 神性 +20% / 契约 +16% / 邪恶度按奇偶交替另加），且不作用于本模组的神性伤害（圣光 / 光柱 / 领域）；神性的光环与死亡拦截在 `[godhead]`，圣心属性在 `[sacred_heart]`，契约与邪恶度全部在 `[demon_pact]`。
-- **恶魔契约与邪恶度**：契约的伤害/攻速/诅咒加成/生命吸取、献祭伤害、黑心心数与吸收换算、邪恶度分档与每日上限/衰减都在 `[demon_pact]` 里调。诅咒系统的真实值来自装备与 Curios 功能栏，七罪成长只计入有效诅咒；吸血激活始终只看真实诅咒，并另有独立比例上限。邪恶度的**获取速率目前是占位默认值**（友善 1 / 中立 0.5 / 敌对 0.1 / 监守者与凋灵 10 / 末影龙 20），等具体数值确定后改配置即可。黑心 HUD 的贴图在 `textures/gui/demon_black_heart/`，直接替换 PNG 就能换外观。
+- **圣心 / 神性 / 契约与邪恶度的加伤**：三者是**同一个「全伤害最终倍率」乘区**（相加后再乘：圣心 +30% / 神性 +20% / 契约 +16% / 邪恶度按奇偶交替另加），且不作用于本模组的神性伤害（圣光 / 光柱 / 领域）；神性的光环与死亡拦截在 `[angel_path.godhead]`，圣心属性在 `[angel_path.sacred_heart]`，恶魔契约与邪恶度在 `[demon_path.demon_pact]` 的各子组。
+- **恶魔契约与邪恶度**：契约的伤害/攻速/诅咒加成/生命吸取、献祭伤害、黑心心数与吸收换算、邪恶度分档与每日上限/衰减可在 `[demon_path.demon_pact]` 的各子组调整。诅咒系统的真实值来自装备与 Curios 功能栏，七罪成长只计入有效诅咒；吸血激活始终只看真实诅咒，并另有独立比例上限。邪恶度的**获取速率目前是占位默认值**（友善 1 / 中立 0.5 / 敌对 0.1 / 监守者与凋灵 10 / 末影龙 20），等具体数值确定后改配置即可。黑心 HUD 的贴图在 `textures/gui/demon_black_heart/`，直接替换 PNG 就能换外观。
 - **经文引用统一加「——」前缀**（如 `——《诗篇》32:11`），以后新增的经文行请沿用这一格式。
 - **魂心（独立池）**：不混进原版吸收值，而是**自己的池子**（`soul_heart_points`），因此不会再和其它模组的护盾互相挤占。
   - 结算顺序：**原版吸收 / 护盾 → 当前路线池 → 真实血量**；魂心与黑心路线互斥，不会同时存在。原版黄心照常显示，蓝心避开盔甲那一排。
@@ -672,26 +500,26 @@ Kilt 组合升级到 0.19.5 + 20.1.20；仍卡就在卡住时抓一份线程快�
 
 - **受击看不到掉血？** ① 是否戴着「灵魂」——黄血会先被打掉，红色心不动；② 测试世界是否残留无敌/创造标记（自检脚本跑完会自动清除无敌）；③ 测试生物在简单难度伤害本来就低。
 - **重登后饰品位空了 / 饰品掉回背包？** Curios 在**读档**时（`readTag → isItemValid`）会逐个调用本模组的 `canEquip` 做合法性校验，而那一刻 Forge 还没把 `summy_reliquary` 根标签写进实体，若不特判就会把 6 件门槛饰品退回背包。本模组采用「**本模组数据未就绪 → 放行**」：登录过程中不再卸装，正常游戏里门槛照旧，日志会打印 `canEquip 放行：原因=数据未就绪（读档阶段）`。历史上已经掉回背包的旧物品需要手动装回一次。
-- **心之碎片的掉落怎么快速验证？** 临时把 `[revelation_light] drop_chance_percent` 改成 `100`，用启示之光柱 / 救恩领域打带「启示之光」的怪（掉落时日志会打一条 `[Summy Reliquary] 心之碎片掉落：……`），验证完记得改回 `0.5`。
+- **心之碎片的掉落怎么快速验证？** 临时把 `[angel_path.revelation_light] drop_chance_percent` 改成 `100`，用启示之光柱 / 救恩领域打带「启示之光」的怪（掉落时日志会打一条 `[Summy Reliquary] 心之碎片掉落：……`），验证完记得改回 `0.5`。
 - **圣心会阻止心之碎片吗？** 不会。旧版“击杀者戴圣心时不掉”的规则已经删除；内部启示标记和掉率与圣心佩戴状态无关。
 - **亚巴顿 / 深渊领主 / 硫磺火 / 神性 合不出来？** 它们**都有配方**（材料见上面「内容」表）。恶魔线全套门槛：**复仇之魂 100 / 咒印 300（3×「6」）/ 夜之幽魂 500 / 硫磺火 666 / 玄秘魔眼 700（3×3 升级表）/ 深渊领主 900 / 亚巴顿 1000**，都需要**恶魔标记**且**已解锁**；未解锁时 JEI 查不到、强合会被收走产物并把材料原样退回。除 4 件成就图标物品（按设计不需要获取）外，**所有物品都有获取途径**。
-- **黑心 / 魂心怎么同时兼容 Forge 与 Kilt？** 能收到 `LivingDamageEvent` 的环境走"真实血伤后置扣池"；收不到的环境（Kilt）走"并入吸收值 + 事后对账"回退。两条路径都遵守 2.13 的非空整击保护。想核对细节可打开 `[combat] log_damage_pools`。
+- **黑心 / 魂心怎么同时兼容 Forge 与 Kilt？** 能收到 `LivingDamageEvent` 的环境走"真实血伤后置扣池"；收不到的环境（Kilt）走"并入吸收值 + 事后对账"回退。两条路径都遵守 2.13 的非空整击保护。想核对细节可打开 `[combat_rules.diagnostics] log_damage_pools`。
 - **受伤无敌帧现在是怎么算的？** 先说原版口径：判定是 `invulnerableTime > 10`、字段每 tick 减 1，所以**有效窗口 = 字段值 − 10**；原版把字段写成 20，**有效其实是 10 tick（0.5 秒）**，不是 1 秒。
   本模组沿用原版判定、**只改写窗口长度**（字段值 = 窗口 + 10），并分两档：**一般受伤 5 tick（0.25 秒）**、
   **帧伤与持续环境伤害 10 tick（0.5 秒 = 原版，站火里 / 岩浆里不会再"一帧一跳"）**。
   差值结算与"`#bypasses_cooldown` 走原始数值"都交回原版，所以 SE 的魔剑 / 出其不意追加段不会被吞。
-  想完全回原版：把 `[combat] enable_invulnerability_change` 关掉，或把两档窗口都设成 10。
+  想完全回原版：把 `[combat_rules.hurt_protection] enable_invulnerability_change` 关掉，或把两档窗口都设成 10。
   排查"到底是谁在连打"看日志里的 `[Summy Reliquary] 受伤节流`（`log_iframe_throttle`，每 5 秒一条）。
-- **魂心是独立池吗？** 是：魂心不混进原版吸收值，而是**天使线独立池**：**吸收/护盾 → 魂心 → 真血**；每 30 秒补缺额，被打空会**击退 7 格内敌人 + 给 5 秒无敌**。池子非空时整击吞伤，`/kill` 例外。想关掉 HUD 用 `[spirit_altar] enable_soul_heart_hud`。
+- **魂心是独立池吗？** 是：魂心不混进原版吸收值，而是**天使线独立池**：**吸收/护盾 → 魂心 → 真血**；每 30 秒补缺额，被打空会**击退 7 格内敌人 + 给 5 秒无敌**。池子非空时整击吞伤，`/kill` 例外。想关掉 HUD 用 `[angel_path.spirit_altar.soul] enable_soul_heart_hud`。
 - **创世纪怎么拿？为什么我看不到它的功能？** 生存里**只有一条路**：获得**神性**或**亚巴顿**时自动各发 1 个（无配方、无其它来源；创造页仍可取）。没拿到过时，提示**只有名字 + 一行「你还不知此为何物。」**——拿到过一次（哪怕后来被重置掉）就会恢复正常提示。使用条件是**天使标记或恶魔侧任一标记**，右键弹确认框、点「是」才生效。
 - **用创世纪重置之后，我算不算"回到一周目"？** 路线和七罪状态会重置，误获的「无罪之人」会撤销。重置范围包括七罪、天使标记、整条恶魔线与启示属性、五芒星那句话与累计、伯列恒星的累计与坐标、痛悔短祷的终身一次、以及身上所有本模组物品，然后重发七罪之源 + 光环。所以：天使标记要**重新做一次「七罪之源 → 美德」**才会回来；恶魔线要**重新在峡谷被邀请并签约**；星要**重新累计 600 秒**才揭示坐标；痛悔短祷也**重新可用**。五芒星、伯列恒之星都按玩法条件重新发放。
 - **我拿到启示（终末天启）之后为什么签不了恶魔契约了？** 这是刻意设计：一旦**获取过启示**（星→天启成功，或身上带着终末天启 / 神性），**恶魔交易彻底关闭**——灵魂沙峡谷驻留不再有任何邀请台词，长按右键也没有反应，五芒星提示里那两行"交易"话语也会消失。天使线的顶点与恶魔线从此互斥。想重新开放：用**创世纪**重置（它会清掉"是否获取过启示"这个属性）。
 - **重置后五芒星 / 伯列恒之星怎么没了？** 它们现在是**条件驱动发放**（与成就同一条判据）：五芒星＝**七罪全触发**、伯列恒之星＝**真三件套同时佩戴**。创世纪重置会让这两个条件都不成立，所以**不会立刻补发**；等你重新把七罪全部触发 / 重新戴齐灵台三件套，就会按原途径再发一次（**不会永久丢失**）。
-- **六条饰品联动怎么生效？** 必须**同时佩戴两件**：神性+圣光（圣光几率 15%→25%）、神性+神圣斗篷（无敌 1→1.5 秒）、神性+圣心（追踪半径 8→12 格）、亚巴顿+咒印（黑心碎裂 40→60）、亚巴顿+玄秘魔眼（恐惧额外"移速归零"）、亚巴顿+深渊领主（狱火满级时把目标抗性等级减半并持续覆盖）。前三条与咒印那条的**提示里显示的数值会跟着变**；六条数值都在配置里（见上面 `[holy_light]` / `[holy_mantle]` / `[sacred_heart]` / `[demon_pact]` / `[occult_eye]` / `[abyss_lord]`）。
-- **魂心多久回满？** 由 `[spirit_altar] soul_refresh_seconds`（默认 30 秒）控制：递减在**每秒分支**执行，**打空（完全破碎）后要重新等满一轮**。**黑心同步对齐**：刚戴上撒旦圣经立刻补满、碎裂重置计时、登录 / 换维度 / 复活时池子空了就补满；摘下撒旦圣经**不会清空**黑心池。
+- **六条饰品联动怎么生效？** 必须**同时佩戴两件**：神性+圣光（圣光几率 15%→25%）、神性+神圣斗篷（无敌 1→1.5 秒）、神性+圣心（追踪半径 8→12 格）、亚巴顿+咒印（黑心碎裂 40→60）、亚巴顿+玄秘魔眼（恐惧额外"移速归零"）、亚巴顿+深渊领主（狱火满级时把目标抗性等级减半并持续覆盖）。前三条与咒印那条的**提示里显示的数值会跟着变**；六条数值都在配置里（对应「天使路线」和「恶魔路线」下的饰品）。
+- **魂心多久回满？** 由 `[angel_path.spirit_altar.soul] soul_refresh_seconds`（默认 30 秒）控制：递减在**每秒分支**执行，**打空（完全破碎）后要重新等满一轮**。**黑心同步对齐**：刚戴上撒旦圣经立刻补满、碎裂重置计时、登录 / 换维度 / 复活时池子空了就补满；摘下撒旦圣经**不会清空**黑心池。
 - **修女服的受击充能包括什么？** 当前包括 V 键启示之光 / 恶魔之焰、亚巴顿 X 恶魔形态、誓约 R 的共享冷却，以及生死逆转复活后的独立 30 秒冷却。每次实际受伤会按各技能**总冷却的 10%** 前移，少于 1 秒按 1 秒；0.5 秒内最多触发一次，没有技能在冷却时本次充能直接浪费。献祭匕首与暴怒自伤不触发；使用原版物品冷却的长矛投掷、金刀片、暗仪刺刀仍不在范围内。
 - **背叛为什么单体怪不触发？** 需要 8 格内至少 2 名 `Enemy`；少于 2 名时整段停摆。触发后靶子持续 18 秒，结束后 5 秒冷却；靶子死亡、卸下背叛、换维度或失去敌对身份都会提前结束并进入冷却。
-- **装了「经典状态条」/ Mantle（Tinkers 前置）之后魂心位置不对？** 1.8.5 起自动适配：`[spirit_altar] soul_heart_hud_layout` 默认 `auto` —— 检测到 **经典状态条** 时按它的实际条堆高度（`gui.rightHeight`）锚定、检测到 **Mantle** 时按"恒定一排"处理（蓝心不再随生命上限往上折行）；若还想微调，用 `soul_heart_hud_offset_y`（±40px）。装了 Connector（信雅互联）的整合包也能识别（Fabric 与 Forge 两侧的模组清单都会查）。
+- **装了「经典状态条」/ Mantle（Tinkers 前置）之后魂心位置不对？** 1.8.5 起自动适配：`[angel_path.spirit_altar.soul] soul_heart_hud_layout` 默认 `auto` —— 检测到 **经典状态条** 时按它的实际条堆高度（`gui.rightHeight`）锚定、检测到 **Mantle** 时按"恒定一排"处理（蓝心不再随生命上限往上折行）；若还想微调，用 `soul_heart_hud_offset_y`（±40px）。装了 Connector（信雅互联）的整合包也能识别（Fabric 与 Forge 两侧的模组清单都会查）。
 - **吸收值被叠成几百（比如 1100）怎么办？** 那是 1.8.5 之前"死亡拦截把整击金额并进吸收值"留下的残留（与 Summy Enchantment 的生命护盾互相污染）。现在拦截已改为直接取消这一击、不再碰吸收值；**老存档**用 OP 命令 `/summyreliquary shield clamp [<玩家>]` 一键夹回（有 SE 就保留它的 `life_shield` 值，没有则清零）。
 - **复仇之魂 / 咒印怎么拿、怎么穿？** 两件都是**恶魔线**饰品：需要**恶魔标记**并且邪恶度达到解锁门槛（100 / 300）。复仇之魂进**加护**栏、咒印进**灵台**栏；咒印可以用 3×「6」无序合成（签约没收灵台部件时也会按数量补偿）。戴咒印时灵台只需要 1 格，且它会**继承天使线灵台套装的全套属性**（含 20% 免死），代价是灵魂的魂心变黑心、邪恶度不再衰减、碎裂伤害升到 40。
 - **栏位怎么变少了？** 栏位按阶段动态：**七罪阶段**灵台 / 启示之座 / 加护都是 0 格；**天使线**（有天使标记）3 / 1 / 2；**恶魔线**（有恶魔标记）1 / 1 / 2。缩格前会把格内物品退回背包（满了掉脚下），不会吞装备。
@@ -702,16 +530,16 @@ Kilt 组合升级到 0.19.5 + 20.1.20；仍卡就在卡住时抓一份线程快�
 - **黑心被打空了会怎样？** 池子从有到零的那一下会**炸一次**：18 格内与神性光环同口径的敌人吃 **24 点伤害**（无视护甲、保护附魔与抗性照常生效）；随后玩家获得 **0.5 秒无敌**。只炸一次，之后要等撒旦圣经每 30 秒补满才会再炸。
 - **恶魔交易怎么做？** 先拿到五芒星并等那句 300 秒的话出现，再去**灵魂沙峡谷**站 5 秒听邀请，然后**手持五芒星长按右键 5 秒**签约（蓄力时视野会收缩、手中贴图会拉长，没有文字进度）。已经拥有终末天启（或已完成「启示」进度）的玩家第一次不会被邀请。
 - **想再签一次（解除恶魔标记）？** 用一次**痛悔短祷**（主世界 + 出生点/重生点 8 格内 + 露天）成功使用 → 恶魔标记换回**天使标记**（名字回到金色，五芒星提示会多出「我们的约定依然作数 / 我还在那个地方等你」）→ 再回灵魂沙峡谷**长按五芒星 5 秒**即可**第二次签约**（这次没有任何对话，台词是「欢迎回来，七罪之子 / 让我们重新开始吧」）。痛悔短祷限用一次，所以最多签两次。
-- **恶魔台词太慢/太快？** 改 `[demon_deal] line_delay_ticks`（默认 40 = 2 秒/行）。旧配置文件里若还写着 `20`，需要手动改。
+- **恶魔台词太慢/太快？** 改 `[demon_path.demon_deal] line_delay_ticks`（默认 40 = 2 秒/行）。旧配置文件里若还写着 `20`，需要手动改。
 - **签了契约之后我的圣光/救恩/斗篷/灵台三件套不见了？** 这是设计：签约＝与天国决裂，这 6 件会被**没收**（圣心不在清单内）。灵台部件每件补 1 个「6」，三件全被没收则改补 1 个咒印；3×「6」也可以无序合成咒印（需邪恶度 ≥300 解锁）。
 - **用创世纪能清掉恶魔线吗？** 能。创世纪会清除整条恶魔线：恶魔标记 / 曾签约 / 受邀与离场记录、邪恶度与解锁位图、`hell_locked`（666 锁定）、契约与「恶魔契约」栏位、献祭与「6」掉落记录、黑心池；同时清七罪三态与计数、天使标记、启示属性、五芒星那句话与累计、伯列恒累计与坐标、痛悔短祷的终身一次，并删掉背包与饰品栏里本模组的全部物品，最后重发光环 + 七罪之源。「无罪之人」及其佩戴锁会一并清除，其他成就和迁移标记会保留。想**只清恶魔线、不动物品与进度**，用 OP 指令 `/summyreliquary genesis reset <玩家>`（重置一次性标记 + 清恶魔交易五个键 + 契约 / 邪恶度 / 解锁 / 黑心，并收回「恶魔契约」栏位）。
 - **黑心怎么来、怎么没？** 完成**首份契约的献祭**（佩戴契约 + 击杀村民）时 +2 黑心（4 点）；它是**恶魔线独立池**，
   只在**佩戴契约且当前持有恶魔标记**时生效，扣伤顺序是「SE 护盾 → **黑心** → 红血」。池子非空时整击吞伤，`/kill` 例外。**容量＝各来源相加**：
-  契约 2 心 + 仪式法袍 2 心 + 撒旦圣经 1 心 + 咒印 3 心 = **8 颗 = 16 点**（四个数值都在 `[demon_pact]` 里可调），
+  契约 2 心 + 仪式法袍 2 心 + 撒旦圣经 1 心 + 咒印 3 心 = **8 颗 = 16 点**（四个数值分别在「恶魔路线」的黑心与保护、仪式法袍、撒旦圣经、咒印中调整），
   **不设固定总量上限**；卸下某个来源后，超出当前容量的部分会被夹回。
   回复手段目前只有**撒旦圣经**的每 30 秒补满（摘下它不会清空池子）。
 - **魂心（黄血）上面的蓝色心是什么？** **魂心 HUD**：把本模组魂心那一份（灵魂 +3 / 天启·神性 +2 × 每点吸收）用蓝心覆盖在原版黄心的位置，
-  **不隐藏也不接管**原版黄心（吸收值是共用池，可能还包含其它模组的护盾）；不想看可以关掉 `[spirit_altar] enable_soul_heart_hud`。
+  **不隐藏也不接管**原版黄心（吸收值是共用池，可能还包含其它模组的护盾）；不想看可以关掉 `[angel_path.spirit_altar.soul] enable_soul_heart_hud`。
 - **邪恶度怎么涨、有什么用？** 佩戴契约时按生物档位积攒（友善 +1 每游戏日最多 20 / 中立 +0.5 / 敌对 +0.1 /
   监守者与凋灵 +10 / 末影龙 +20），每游戏日总量最多 +100、自然 −5（6:00 刷新），上限 1000；**佩戴仪式法袍把
   每日衰减降到 −3，佩戴咒印则完全不衰减；邪恶度满 1000 后会进入"锁死"状态 —— 既不再增长也不再衰减**

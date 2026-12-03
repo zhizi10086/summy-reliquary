@@ -528,6 +528,8 @@ NBT `soul_heart_points`，客户端点数**由状态包同步**给魂心 HUD（�
 
 ## 7. 配置清单（`config/summy_reliquary-common.toml`，改完热加载）
 
+**2.0.3 配置结构**　注册物品 **59**、进度 **25**、配方 **41**、配置段 **71**。配置共有 71 个配置段 / 355 个键，六个一级目录见 [README 配置](../README.md#配置)。旧路径与新路径的对应关系见 [迁移表](../src/main/resources/META-INF/summy_reliquary-config-paths-2.0.3.tsv)。下方配置清单保留 2.0.2 的路径和默认值，作为历史记录。
+
 - **文档收尾必跑**：`powershell -ExecutionPolicy Bypass -File scripts/doc-consistency.ps1` —— 只读校验 README 与两份桌面台账里的**版本号与关键数字**是否一致，并与源码/资源实测比对（物品数、配方数、配置段数、协议常量、自检行数）；不一致会以退出码 1 报出差异。
 
 > ⚠️ **Forge 不会改写已存在的键**：README 里标注过需要手改的旧值（如 `beam_length = 16 → 21`、`salvation_radius = 2.0 → 3.0`、`salvation_extended_radius = 3.0 → 4.0`、1.4.1 的 `wrath_kill_required 50→100` / `gluttony_meal_required 5→10` / `gluttony_saturation_threshold 6.0→8.0`）必须手动改或删行取新默认。

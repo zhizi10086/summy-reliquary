@@ -1,0 +1,111 @@
+package com.summy.reliquary.config;
+
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.core.io.ParsingException;
+import com.electronwill.nightconfig.toml.TomlParser;
+import com.electronwill.nightconfig.toml.TomlWriter;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+public final class ReliquaryConfigMigration {
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final String PATHS = "/META-INF/summy_reliquary-config-paths-2.0.3.tsv";
+	private static final String BACKUP_SUFFIX = ".before-layout-2.0.3.bak";
+
+	private ReliquaryConfigMigration() {
+	}
+
+	/** 注册 COMMON 配置前调用，避免加载器先删除旧路径。 */
+	public static void migrate(Path file) {
+		if (Files.notExists(file)) {
+			return;
+		}
+		try {
+			CommentedConfig config;
+			try (BufferedReader reader = Files.newBufferedReader(file)) {
+				config = new TomlParser().parse(reader);
+			}
+			int moved = moveLegacyValues(config);
+			if (moved == 0) {
+				return;
+			}
+
+			Path backup = backUp(file);
+			ReliquaryConfig.SPEC.correct(config);
+			writeConfig(file, config);
+			LOGGER.info("SR 配置已迁移 {} 项，原文件备份至 {}", moved, backup);
+		} catch (ParsingException exception) {
+			// 无法解析的 TOML 交给加载器按其原有规则处理。
+			LOGGER.warn("SR 配置无法解析，由加载器处理：{}", file, exception);
+		} catch (IOException exception) {
+			throw new IllegalStateException("无法迁移 SR 配置 " + file, exception);
+		}
+	}
+
+	private static int moveLegacyValues(CommentedConfig config) throws IOException {
+		InputStream paths = ReliquaryConfigMigration.class.getResourceAsStream(PATHS);
+		if (paths == null) {
+			throw new IOException("找不到 SR 配置迁移表 " + PATHS);
+		}
+		int moved = 0;
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(paths, StandardCharsets.UTF_8))) {
+			String line;
+			while ((line = reader.readLine()) != null) {
+				if (line.isBlank() || line.startsWith("#")) {
+					continue;
+				}
+				String[] pair = line.split("\t", -1);
+				if (pair.length != 2 || pair[0].isEmpty() || pair[1].isEmpty()) {
+					throw new IOException("无效的 SR 配置路径映射：" + line);
+				}
+				String oldPath = pair[0];
+				String newPath = pair[1];
+				if (!config.contains(oldPath)) {
+					continue;
+				}
+				if (!config.contains(newPath)) {
+					config.set(newPath, config.getRaw(oldPath));
+				}
+				config.remove(oldPath);
+				moved++;
+			}
+		}
+		return moved;
+	}
+
+	private static Path backUp(Path file) throws IOException {
+		Path backup = file.resolveSibling(file.getFileName() + BACKUP_SUFFIX);
+		if (Files.notExists(backup)) {
+			return Files.copy(file, backup);
+		}
+		if (Files.mismatch(file, backup) == -1) {
+			return backup;
+		}
+
+		// 有过降级再升级时，另外保留当次的旧配置。
+		Path nextBackup = Files.createTempFile(file.getParent(), file.getFileName() + ".before-layout-2.0.3-", ".bak");
+		return Files.copy(file, nextBackup, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	private static void writeConfig(Path file, CommentedConfig config) throws IOException {
+		Path staged = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
+		try {
+			try (Writer writer = Files.newBufferedWriter(staged)) {
+				new TomlWriter().write(config, writer);
+			}
+			Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			Files.deleteIfExists(staged);
+		}
+	}
+}
