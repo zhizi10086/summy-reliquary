@@ -10,6 +10,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.locale.Language;
@@ -33,7 +34,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	private static final int TEXT = 0xFFF4F0E8;
 	private static final int MUTED = 0xFFC3C8CF;
 	private static final int ERROR = 0xFFFFADA7;
-	private static final int ROW_GAP = 6;
+	private static final int ROW_GAP = 1;
 	private static final int BUTTON_HEIGHT = 21;
 	private static final List<String> ROOTS = List.of("general", "combat_rules", "sins_and_virtues",
 			"angel_path", "demon_path", "covenants_and_weapons");
@@ -45,6 +46,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	private final Screen parent;
 	private final List<Group> roots;
 	private final List<Group> groups = new ArrayList<>();
+	private final List<Entry> entries;
 	private final Map<Entry, Draft> drafts = new LinkedHashMap<>();
 	private final List<Placement> navigation = new ArrayList<>();
 	private final List<Placement> editors = new ArrayList<>();
@@ -55,8 +57,10 @@ public final class ReliquaryConfigScreen extends Screen {
 	private EditBox search;
 	private Button apply;
 	private Button discard;
+	private Button resetAll;
 	private Button up;
 	private List<FormattedCharSequence> breadcrumb = List.of();
+	private Component groupTooltip;
 	private Scrollbar dragging;
 	private boolean narrow;
 	private boolean showNavigation;
@@ -69,6 +73,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	private int left, right, top, bodyTop, contentTop, bodyBottom, navWidth, contentLeft;
 	private int scroll, navScroll, contentHeight, navHeight;
 	private Entry jumpTo;
+	private Entry selectedEntry;
 
 	public ReliquaryConfigScreen(Screen parent) {
 		super(tr("title"));
@@ -76,6 +81,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		List<Group> specGroups = ReliquaryConfigEntries.groups();
 		roots = ROOTS.stream().flatMap(key -> specGroups.stream().filter(group -> group.path().get(0).equals(key))).toList();
 		for (Group group : roots) collect(group);
+		entries = groups.stream().flatMap(group -> group.entries().stream()).toList();
 		selected = roots.get(0);
 	}
 
@@ -124,6 +130,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		search.setValue(query);
 		search.setResponder(value -> {
 			query = value;
+			selectedEntry = null;
 			showNavigation = false;
 			refreshSearch = true;
 		});
@@ -149,7 +156,10 @@ public final class ReliquaryConfigScreen extends Screen {
 					saveFailed = false;
 					rebuildWidgets();
 				}));
-		addRenderableWidget(button(left + 1, apply.getY(), buttonWidth(tr("back")), tr("back"), Kind.NORMAL, b -> onClose()));
+		int backWidth = buttonWidth(tr("back"));
+		addRenderableWidget(button(left + 1, apply.getY(), backWidth, tr("back"), Kind.NORMAL, b -> onClose()));
+		resetAll = addRenderableWidget(button(left + backWidth + 7, apply.getY(), buttonWidth(tr("reset_all")),
+				tr("reset_all"), Kind.NORMAL, b -> confirmResetAll()));
 		updateButtons();
 	}
 
@@ -158,7 +168,7 @@ public final class ReliquaryConfigScreen extends Screen {
 			int columnWidth = (navWidth - 18) / 2;
 			for (int i = 0; i < roots.size(); i++) {
 				Group group = roots.get(i);
-				Kind kind = selected.path().get(0).equals(group.path().get(0)) ? Kind.SELECTED : Kind.NORMAL;
+				Kind kind = selected.path().get(0).equals(group.path().get(0)) ? Kind.PRIMARY : Kind.NORMAL;
 				Button button = new ThemedButton(left + 4 + i % 2 * (columnWidth + 4), 0, columnWidth,
 						groupTitle(group), b -> open(group, null), kind, true, icon(group.path().get(0)), 19);
 				place(navigation, button, 1 + i / 2 * 21, true);
@@ -170,38 +180,16 @@ public final class ReliquaryConfigScreen extends Screen {
 		}
 		int y = 3;
 		for (Group group : roots) {
-			boolean activeRoot = selected.path().get(0).equals(group.path().get(0));
-			y = addNavigation(group, y, 0, activeRoot, icon(group.path().get(0)));
+			Kind kind = selected.path().get(0).equals(group.path().get(0)) ? Kind.PRIMARY : Kind.NORMAL;
+			Button button = new ThemedButton(left + 4, 0, navWidth - 14, groupTitle(group),
+					b -> open(group, null), kind, true, icon(group.path().get(0)));
+			button.setTooltip(Tooltip.create(groupTitle(group)));
+			place(navigation, button, y, true);
+			y += BUTTON_HEIGHT + 3;
 		}
-		// 主分类排在子目录前，切换阵营时无需穿过其他路线的子目录。
-		Group activeRoot = roots.stream().filter(root -> root.path().get(0).equals(selected.path().get(0)))
-				.findFirst().orElseThrow();
-		y = addChildren(activeRoot.children(), y + 4, 1);
 		navHeight = y;
 		navScroll = Mth.clamp(navScroll, 0, maxScroll(navHeight, bodyTop));
 		updatePlacements(navigation, navScroll);
-	}
-
-	private int addChildren(List<Group> children, int y, int depth) {
-		for (Group child : children) {
-			y = addNavigation(child, y, depth, selected.equals(child), ItemStack.EMPTY);
-			// 进入某个子目录后才展开更深的一层，避免一级目录占满整列。
-			if (selected.path().size() >= child.path().size()
-					&& selected.path().subList(0, child.path().size()).equals(child.path())) {
-				y = addChildren(child.children(), y, depth + 1);
-			}
-		}
-		return y;
-	}
-
-	private int addNavigation(Group group, int y, int depth, boolean highlighted, ItemStack icon) {
-		int indent = Math.min(2, depth) * 8;
-		Component title = groupTitle(group);
-		Button button = new ThemedButton(left + 4 + indent, 0, navWidth - 14 - indent,
-				title, b -> open(group, null), highlighted ? Kind.SELECTED : Kind.NORMAL, true, icon);
-		button.setTooltip(Tooltip.create(breadcrumb(group.path())));
-		place(navigation, button, y, true);
-		return y + BUTTON_HEIGHT + 3;
 	}
 
 	private void buildContent() {
@@ -212,7 +200,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		editors.clear();
 		rows.clear();
 		labels.clear();
-		int y = 9;
+		int y = 5;
 		int textLeft = contentLeft + 10;
 		int bodyWidth = right - contentLeft - 22;
 		up.visible = query.isBlank() && selected.path().size() > 1 && !(narrow && showNavigation);
@@ -220,9 +208,13 @@ public final class ReliquaryConfigScreen extends Screen {
 				Math.max(1, bodyWidth - (up.visible ? up.getWidth() + 4 : 0))) : List.of();
 		contentTop = breadcrumb.isEmpty() ? bodyTop : bodyTop + 9
 				+ Math.max(up.visible ? BUTTON_HEIGHT : 0, breadcrumb.size() * (font.lineHeight + 1));
+		groupTooltip = null;
 		if (query.isBlank()) {
 			Component description = playerDescription(selected.translation(), selected.comment());
-			if (description != null) y = label(textLeft, y, description, bodyWidth, MUTED) + 8;
+			if (description != null) {
+				if (selected.children().isEmpty()) groupTooltip = description;
+				else y = label(textLeft, y, description, bodyWidth, MUTED) + 8;
+			}
 			for (Group child : selected.children()) {
 				Component title = groupTitle(child);
 				Button link = new ThemedButton(textLeft, 0, bodyWidth, title,
@@ -262,20 +254,28 @@ public final class ReliquaryConfigScreen extends Screen {
 		if (isHudLayout(entry)) {
 			for (String option : HUD_LAYOUTS) controlWidth = Math.max(controlWidth, buttonWidth(tr("hud." + option)));
 		}
-		int resetWidth = buttonWidth(tr("reset"));
+		int resetWidth = Math.max(buttonWidth(tr("reset")), buttonWidth(tr("at_default")));
 		int available = bodyWidth - 16;
-		int titleWidth = available - controlWidth - resetWidth - 15;
-		boolean stacked = titleWidth < 152;
+		int titleWidth = available - controlWidth - resetWidth - 13;
+		boolean stacked = titleWidth < 105;
 		if (stacked) titleWidth = available;
-		int cursor = label(inner, y + 8, entryTitle(entry), titleWidth, TEXT);
-		Component description = playerDescription(entry.spec().getTranslationKey(), entry.spec().getComment());
-		if (description == null) description = untranslatedUnit(entry);
-		if (description != null) cursor = label(inner, cursor + 3, description, titleWidth, MUTED);
-		int editY = stacked ? cursor + 6 : y + 7;
+		Object current = displayValue(entry);
+		MutableComponent title = entryTitle(entry).copy();
+		Component unit = current instanceof Number ? unit(entry) : null;
+		if (unit != null) title.append(" (").append(unit).append(")");
+		List<FormattedCharSequence> lines = font.split(title, titleWidth);
+		int lineSpacing = font.lineHeight + 2;
+		int textHeight = lines.size() * lineSpacing - 2;
+		int rowHeight = (stacked ? textHeight + BUTTON_HEIGHT + 3 : Math.max(textHeight, BUTTON_HEIGHT)) + 4;
+		int textY = y + (stacked ? 2 : (rowHeight - textHeight) / 2);
+		for (FormattedCharSequence line : lines) {
+			labels.add(new Label(inner, textY, line, TEXT));
+			textY += lineSpacing;
+		}
+		int editY = y + (stacked ? textHeight + 5 : (rowHeight - BUTTON_HEIGHT) / 2);
 		int resetX = x + bodyWidth - 8 - resetWidth;
 		int controlX = stacked ? inner : resetX - 5 - controlWidth;
 
-		Object current = displayValue(entry);
 		AbstractWidget control;
 		if (current instanceof Boolean enabled) {
 			control = button(controlX, 0, controlWidth, tr(enabled ? "on" : "off"),
@@ -313,7 +313,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		control.setTooltip(Tooltip.create(entryDetails(entry)));
 		place(editors, control, editY, editable());
 
-		ThemedButton reset = button(resetX, 0, resetWidth, tr("reset"), Kind.NORMAL, b -> {
+		ThemedButton reset = button(resetX, 0, resetWidth, tr("at_default"), Kind.QUIET, b -> {
 			stage(entry, new Draft(null, entry.spec().getDefault()));
 			rebuildWidgets();
 		});
@@ -321,10 +321,8 @@ public final class ReliquaryConfigScreen extends Screen {
 		reset.setTooltip(Tooltip.create(tr("default_value", formattedValue(entry, entry.spec().getDefault()))));
 		place(editors, reset, editY, editable());
 
-		int errorY = Math.max(cursor, editY + BUTTON_HEIGHT) + 5;
-		// 预留一行，输入过程中的校验反馈不会让正在编辑的文本框跳动。
-		int rowHeight = errorY + (current instanceof Number ? font.lineHeight + 5 : 3) - y;
-		rows.add(new Row(entry, y, rowHeight, x, bodyWidth, errorY, entry.range()));
+		rows.add(new Row(entry, control, reset, y, rowHeight, x, bodyWidth, inner + titleWidth,
+				stacked ? editY : y + rowHeight));
 		return y + rowHeight + ROW_GAP;
 	}
 
@@ -355,7 +353,8 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private void place(List<Placement> items, AbstractWidget widget, int y, boolean enabled) {
-		items.add(new Placement(addRenderableWidget(widget), y, enabled));
+		widget.active = enabled && !saving;
+		items.add(new Placement(addRenderableWidget(widget), y));
 	}
 
 	private void updatePlacements(List<Placement> items, int offset) {
@@ -365,7 +364,6 @@ public final class ReliquaryConfigScreen extends Screen {
 			int y = top + item.y() - offset;
 			widget.setY(y);
 			widget.visible = y >= top && y + widget.getHeight() <= bodyBottom;
-			widget.active = item.enabled() && !saving;
 			if (!widget.visible && getFocused() == widget) setFocused(null);
 		}
 	}
@@ -386,7 +384,20 @@ public final class ReliquaryConfigScreen extends Screen {
 		scroll = 0;
 		query = "";
 		jumpTo = entry;
+		selectedEntry = entry;
 		rebuildWidgets();
+	}
+
+	@Override
+	public void setFocused(GuiEventListener focus) {
+		super.setFocused(focus);
+		if (focus == null) return;
+		for (Row row : rows) {
+			if (row.control() == focus || row.reset() == focus) {
+				selectedEntry = row.entry();
+				break;
+			}
+		}
 	}
 
 	private Object displayValue(Entry entry) {
@@ -400,6 +411,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private void stage(Entry entry, Draft draft) {
+		selectedEntry = entry;
 		if (Objects.equals(entry.currentValue(), draft.value())) drafts.remove(entry);
 		else drafts.put(entry, draft);
 		notice = null;
@@ -413,12 +425,44 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private void updateButtons() {
-		if (apply == null || discard == null) return;
+		if (apply == null || discard == null || resetAll == null) return;
+		boolean canEdit = editable() && !saving;
 		boolean valid = drafts.values().stream().noneMatch(draft -> draft.value() == null);
-		apply.active = editable() && !saving && !drafts.isEmpty() && valid;
+		apply.active = canEdit && !drafts.isEmpty() && valid;
 		discard.active = !saving && !drafts.isEmpty();
+		resetAll.active = canEdit && entries.stream().anyMatch(this::canReset);
+		for (Row row : rows) {
+			boolean changed = canReset(row.entry());
+			row.reset().active = canEdit && changed;
+			row.reset().setMessage(tr(changed ? "reset" : "at_default"));
+			row.reset().kind = changed ? Kind.SELECTED : Kind.QUIET;
+			if (!row.reset().active && getFocused() == row.reset()) setFocused(null);
+		}
 		if (!valid) apply.setTooltip(Tooltip.create(tr("invalid_drafts")));
 		else apply.setTooltip(null);
+	}
+
+	private boolean canReset(Entry entry) {
+		return invalid(entry) || !Objects.equals(displayValue(entry), entry.spec().getDefault());
+	}
+
+	private void confirmResetAll() {
+		if (!resetAll.active) return;
+		minecraft.setScreen(new ConfirmScreen(confirmed -> {
+			if (confirmed && editable() && !saving) {
+				// 重新生成默认值草稿，直接丢弃旧草稿中的改动和无效输入。
+				drafts.clear();
+				for (Entry entry : entries) {
+					Object defaultValue = entry.spec().getDefault();
+					if (!Objects.equals(defaultValue, entry.currentValue())) {
+						drafts.put(entry, new Draft(null, defaultValue));
+					}
+				}
+				saveFailed = false;
+				notice = drafts.isEmpty() ? tr("all_defaults") : null;
+			}
+			minecraft.setScreen(this);
+		}, tr("reset_all_title"), tr("reset_all_message"), tr("reset_all_confirm"), tr("cancel")));
 	}
 
 	private void applyChanges() {
@@ -462,6 +506,7 @@ public final class ReliquaryConfigScreen extends Screen {
 				navigation.clear();
 			}
 			buildContent();
+			updateButtons();
 		}
 	}
 
@@ -566,7 +611,7 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		// 正文与背景一起绘制，避免原版的模糊步骤覆盖已绘制的文字。
+		// ????????????????????????????
 	}
 
 	@Override
@@ -575,6 +620,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		graphics.fill(left, top + 1, right, top + 3, palette.accent());
 		graphics.drawString(font, title, left + 2, top + 11, TEXT);
 		boolean drawer = narrow && showNavigation;
+		Component tooltip = null;
 		if (!narrow || drawer) {
 			graphics.fill(left, bodyTop, left + navWidth, bodyBottom, palette.panel());
 			scrollbar(graphics, left + navWidth - 6, new Scrollbar(true, bodyTop, navHeight, navScroll));
@@ -588,18 +634,27 @@ public final class ReliquaryConfigScreen extends Screen {
 			}
 			if (!breadcrumb.isEmpty()) {
 				graphics.fill(contentLeft + 7, contentTop - 2, right - 8, contentTop - 1, palette.edge());
+				if (mouseX >= contentLeft + 10 && mouseX < (up.visible ? up.getX() - 4 : right - 9)
+						&& mouseY >= bodyTop && mouseY < contentTop) tooltip = groupTooltip;
 			}
 			graphics.enableScissor(contentLeft, contentTop, right, bodyBottom);
 			for (Row row : rows) {
 				int y = contentTop + row.y() - scroll;
 				if (y + row.height() < contentTop || y > bodyBottom) continue;
-				graphics.fill(row.x(), y, row.x() + row.width(), y + row.height(), palette.row());
-				if (drafts.containsKey(row.entry())) {
-					graphics.fill(row.x(), y, row.x() + 2, y + row.height(), invalid(row.entry()) ? ERROR : palette.accent());
+				boolean selected = row.entry().equals(selectedEntry);
+				int rowRight = row.x() + row.width();
+				int rowBottom = y + row.height();
+				graphics.fill(row.x(), y, rowRight, rowBottom, selected ? palette.selected() : palette.row());
+				if (selected) {
+					graphics.renderOutline(row.x(), y, row.width(), row.height(), palette.accent());
 				}
-				if (invalid(row.entry())) {
-					Component hint = tr("number_range", row.range());
-					graphics.drawString(font, hint, row.x() + 8, contentTop + row.errorY() - scroll, ERROR);
+				if (drafts.containsKey(row.entry())) {
+					int edge = selected ? row.x() + 1 : row.x();
+					graphics.fill(edge, y + 1, edge + 2, rowBottom - 1, invalid(row.entry()) ? ERROR : palette.accent());
+				}
+				if (mouseX >= row.x() && mouseX < row.titleRight() && mouseY >= Math.max(y, contentTop)
+						&& mouseY < bodyBottom && mouseY < contentTop + row.titleBottom() - scroll) {
+					tooltip = entryDetails(row.entry());
 				}
 			}
 			for (Label label : labels) {
@@ -613,6 +668,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		}
 		drawStatus(graphics);
 		super.render(graphics, mouseX, mouseY, partialTick);
+		if (tooltip != null) setTooltipForNextRenderPass(font.split(tooltip, Math.min(250, right - left - 16)));
 	}
 
 	private static int scrollbarThumb(int viewport, int total) {
@@ -634,7 +690,13 @@ public final class ReliquaryConfigScreen extends Screen {
 		if (saving) status = tr("saving");
 		else if (!ReliquaryConfigEntries.loaded()) status = tr("unavailable");
 		else if (!editable()) status = tr("remote");
-		else if (invalidCount > 0) status = tr("invalid_count", invalidCount);
+		else if (invalidCount > 0) {
+			status = tr("invalid_count", invalidCount);
+			// 在底栏显示正在编辑的字段范围，避免输入途中改变行高。
+			if (selectedEntry != null && invalid(selectedEntry) && !selectedEntry.range().isEmpty()) {
+				status = status.copy().append("  ").append(tr("number_range", selectedEntry.range()));
+			}
+		}
 		else if (!drafts.isEmpty()) status = tr("pending_count", drafts.size());
 		else status = notice == null ? tr("local") : notice;
 		int y = bodyBottom + 6;
@@ -659,7 +721,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		return text.isBlank() ? null : Component.literal(text);
 	}
 
-	private static Component untranslatedUnit(Entry entry) {
+	private static Component unit(Entry entry) {
 		String comment = entry.spec().getComment();
 		if (comment == null) return null;
 		String unit;
@@ -668,7 +730,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		else if (comment.contains("（游戏刻）")) unit = "ticks";
 		else if (comment.contains("（格）")) unit = "blocks";
 		else return null;
-		return tr("unit_label", tr("unit." + unit));
+		return tr("unit." + unit);
 	}
 
 	private Component breadcrumb(List<String> path) {
@@ -694,6 +756,10 @@ public final class ReliquaryConfigScreen extends Screen {
 		var detail = Component.empty();
 		Component description = playerDescription(entry.spec().getTranslationKey(), entry.spec().getComment());
 		if (description != null) detail.append(description).append("\n");
+		else {
+			Component unit = unit(entry);
+			if (unit != null) detail.append(tr("unit_label", unit)).append("\n");
+		}
 		detail.append(tr("default_value", formattedValue(entry, entry.spec().getDefault())));
 		if (!entry.range().isEmpty()) detail.append("\n").append(tr("number_range", entry.range()));
 		return detail.append("\n").append(Component.literal(entry.key()));
@@ -752,10 +818,11 @@ public final class ReliquaryConfigScreen extends Screen {
 	private record Draft(String text, Object value) {
 	}
 
-	private record Placement(AbstractWidget widget, int y, boolean enabled) {
+	private record Placement(AbstractWidget widget, int y) {
 	}
 
-	private record Row(Entry entry, int y, int height, int x, int width, int errorY, String range) {
+	private record Row(Entry entry, AbstractWidget control, ThemedButton reset, int y, int height, int x, int width,
+					   int titleRight, int titleBottom) {
 	}
 
 	private record Scrollbar(boolean navigation, int top, int total, int position) {
@@ -765,7 +832,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private enum Kind {
-		NORMAL, SELECTED, PRIMARY
+		NORMAL, SELECTED, PRIMARY, QUIET
 	}
 
 	private final class ThemedButton extends Button {
@@ -801,6 +868,10 @@ public final class ReliquaryConfigScreen extends Screen {
 			boolean primary = active && kind == Kind.PRIMARY;
 			int fill = primary ? palette.accent() : highlighted && active ? palette.selected() : palette.row();
 			int color = primary ? BACKGROUND : active ? TEXT : MUTED;
+			if (kind == Kind.QUIET) {
+				graphics.drawCenteredString(font, getMessage(), x + getWidth() / 2, y + (getHeight() - 8) / 2, color);
+				return;
+			}
 			graphics.fill(x, y, x + getWidth(), y + getHeight(), border);
 			graphics.fill(x + 1, y + 1, x + getWidth() - 1, y + getHeight() - 1, fill);
 			int indent = icon.isEmpty() ? 6 : 25;
@@ -867,7 +938,7 @@ public final class ReliquaryConfigScreen extends Screen {
 
 		@Override
 		public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-			// 正文与背景一起绘制，避免原版的模糊步骤覆盖已绘制的文字。
+			// ????????????????????????????
 		}
 
 		@Override
