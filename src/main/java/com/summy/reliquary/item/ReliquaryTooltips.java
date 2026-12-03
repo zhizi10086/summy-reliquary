@@ -81,7 +81,7 @@ public final class ReliquaryTooltips {
 	/**
 	 * 统一提示输出入口（1.8.2）：把一行文本按提示框宽度折成多行再追加。
 	 *
-	 * <p>折行口径与原版悬停文本一致（{@code max(窗口 GUI 宽 / 2, 200)}），配色按 style 逐段保留；
+	 * <p>客户端按窗口可用宽度和自然断点折行，并保留原始文字样式；
 	 * 短行折完仍是 1 行，所以调用方不必自己判断宽度。专用服务端没有字体，原样输出单行。
 	 */
 	public static void add(List<Component> tooltip, Component line) {
