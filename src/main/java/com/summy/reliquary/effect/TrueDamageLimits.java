@@ -3,6 +3,7 @@ package com.summy.reliquary.effect;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.compat.SummyThreatMeterCompat;
 import com.summy.reliquary.compat.SummyThreatShieldCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.world.damagesource.DamageSource;
@@ -176,9 +177,12 @@ public final class TrueDamageLimits {
 		if (healthUsed > 0.0F) {
 			target.setHealth(healthBefore - healthUsed);
 			healthUsed = Math.max(0.0F, healthBefore - target.getHealth());
-			if (target.getHealth() <= 0.0F
+			boolean shouldDie = target.getHealth() <= 0.0F
 					&& (!(target instanceof LivingEntityDeathProtection protection)
-							|| !protection.summyReliquary$checkTotemDeathProtection(source))) {
+							|| !protection.summyReliquary$checkTotemDeathProtection(source));
+			// 图腾恢复视为治疗，计量保留图腾生效前实际扣除的生命。
+			SummyThreatMeterCompat.recordHealthDamage(target, source, healthUsed);
+			if (shouldDie) {
 				target.die(source);
 			}
 		}
