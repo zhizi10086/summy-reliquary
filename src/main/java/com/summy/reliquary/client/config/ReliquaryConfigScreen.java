@@ -899,7 +899,11 @@ public final class ReliquaryConfigScreen extends Screen {
 			this.entry = entry;
 			this.original = text;
 			this.text = text;
-			this.hint = tr("list_hint", entry.key().endsWith(".kill_weights") ? "minecraft:zombie=2" : listExample(entry));
+			if (entry.key().matches(".*\\.(low|middle|high)_entities")) {
+				this.hint = tr("drop_list_hint", "minecraft:zombie", "#summy_threat:bosses");
+			} else {
+				this.hint = tr("list_hint", entry.key().endsWith(".kill_weights") ? "minecraft:zombie=2" : listExample(entry));
+			}
 		}
 
 		private static String listExample(Entry entry) {

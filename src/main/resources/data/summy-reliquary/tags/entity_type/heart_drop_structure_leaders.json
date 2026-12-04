@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:elder_guardian",
+    "minecraft:piglin_brute",
+    { "id": "cataclysm:ender_golem", "required": false },
+    { "id": "cataclysm:ignited_revenant", "required": false },
+    { "id": "cataclysm:amethyst_crab", "required": false },
+    { "id": "cataclysm:the_prowler", "required": false },
+    { "id": "cataclysm:coralssus", "required": false },
+    { "id": "cataclysm:kobolediator", "required": false },
+    { "id": "cataclysm:wadjet", "required": false },
+    { "id": "cataclysm:aptrgangr", "required": false },
+    { "id": "cataclysm:clawdian", "required": false }
+  ]
+}

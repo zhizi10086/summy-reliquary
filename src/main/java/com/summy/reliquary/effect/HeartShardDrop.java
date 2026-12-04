@@ -43,16 +43,17 @@ public final class HeartShardDrop {
 			return;
 		}
 
-		boolean base = roll(victim, false);
+		double chance = chanceFor(victim);
+		boolean base = roll(victim, false, chance);
 		lastOutcome = base ? "drop" : "miss";
 		ServerPlayer bonusPlayer = HumbleingBundleLoot.specialDropBonusPlayer(victim);
-		boolean bonus = bonusPlayer != null && roll(victim, true);
+		boolean bonus = bonusPlayer != null && roll(victim, true, chance);
 		lastBonusOutcome = bonusPlayer == null ? "unavailable" : (bonus ? "drop" : "miss");
 		int count = (base ? 1 : 0) + (bonus ? 1 : 0);
 		if (count <= 0) {
 			logCheck(victim, killer, bonusPlayer, String.format(Locale.ROOT,
 					"基础=%s / 捆绑包=%s、阈值=%.2f%%、最终数量=0",
-					lastOutcome, lastBonusOutcome, chanceFor(victim)));
+					lastOutcome, lastBonusOutcome, chance));
 			return;
 		}
 
@@ -63,23 +64,21 @@ public final class HeartShardDrop {
 				BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()),
 				killer == null ? "（无）" : killer.getName().getString(),
 				bonusPlayer == null ? "（无）" : bonusPlayer.getName().getString(),
-				lastOutcome, lastBonusOutcome, formatChance(victim), count,
+				lastOutcome, lastBonusOutcome, String.format(Locale.ROOT, "%.2f", chance), count,
 				(int) victim.getX(), (int) victim.getY(), (int) victim.getZ());
 	}
 
 	public static double chanceFor(LivingEntity victim) {
 		return RareMaterialDropSupport.chanceFor(victim,
-				ReliquaryConfig.heartShardDropChance(),
-				ReliquaryConfig.heartShardBossChance(),
-				ReliquaryConfig.heartShardDragonChance());
+				ReliquaryConfig.heartShardDrops());
 	}
 
-	private static boolean roll(LivingEntity victim, boolean bonus) {
+	private static boolean roll(LivingEntity victim, boolean bonus, double chance) {
 		Boolean forced = bonus ? forcedBonusRoll : forcedRoll;
 		if (forced != null) {
 			return forced;
 		}
-		return victim.getRandom().nextDouble() * 100.0D < chanceFor(victim);
+		return victim.getRandom().nextDouble() * 100.0D < chance;
 	}
 
 	private static void logCheck(LivingEntity victim, Entity killer, ServerPlayer bonusPlayer, String result) {
@@ -92,10 +91,6 @@ public final class HeartShardDrop {
 				killer == null ? "（无）" : killer.getName().getString(),
 				bonusPlayer == null ? "（无）" : bonusPlayer.getName().getString(), result,
 				(int) victim.getX(), (int) victim.getY(), (int) victim.getZ());
-	}
-
-	private static String formatChance(LivingEntity victim) {
-		return String.format(Locale.ROOT, "%.2f", chanceFor(victim));
 	}
 
 	/** 保留旧自检入口：直接生成一个受保护心之碎片。 */

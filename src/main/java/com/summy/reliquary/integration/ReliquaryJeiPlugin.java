@@ -1,5 +1,7 @@
 package com.summy.reliquary.integration;
 
+import com.summy.reliquary.config.ReliquaryConfig;
+import com.summy.reliquary.config.RareMaterialDropConfig;
 import com.summy.reliquary.SummyReliquary;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -464,12 +466,17 @@ public class ReliquaryJeiPlugin implements IModPlugin {
 		registration.addItemStackInfo(pageItems("heart_materials"),
 				text("heart_materials.1"),
 				text("heart_materials.2"),
-				text("heart_materials.3",
-						format(com.summy.reliquary.config.ReliquaryConfig.heartShardDropChance()),
-						format(com.summy.reliquary.config.ReliquaryConfig.heartShardBossChance()),
-						format(com.summy.reliquary.config.ReliquaryConfig.heartShardDragonChance())),
+				heartMaterialChances("heart_materials.3", ReliquaryConfig.heartShardDrops()),
+				heartMaterialChances("heart_materials.broken_heart_rates", ReliquaryConfig.brokenHeartDrops()),
+				text("heart_materials.tier_rules"),
 				text("heart_materials.4"),
 				text("heart_materials.5"));
+	}
+
+	private static Component heartMaterialChances(String key, RareMaterialDropConfig rates) {
+		return text(key, format(rates.chance(RareMaterialDropConfig.Tier.LOW)),
+				format(rates.chance(RareMaterialDropConfig.Tier.MIDDLE)),
+				format(rates.chance(RareMaterialDropConfig.Tier.HIGH)));
 	}
 
 	private static String format(double value) {
