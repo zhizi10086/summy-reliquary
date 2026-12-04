@@ -36,7 +36,7 @@ public final class ReliquaryConfigMigration {
 			try (BufferedReader reader = Files.newBufferedReader(file)) {
 				config = new TomlParser().parse(reader);
 			}
-			int moved = moveLegacyValues(config);
+			int moved = moveLegacyValues(config) + retireUnusedValues(config);
 			if (moved == 0) {
 				return;
 			}
@@ -91,6 +91,27 @@ public final class ReliquaryConfigMigration {
 			}
 		}
 		return moved;
+	}
+
+	private static int retireUnusedValues(CommentedConfig config) {
+		String oldDarkness = "occult_eye.fear_blindness";
+		String groupedDarkness = "demon_path.occult_eye.fear_blindness";
+		Object oldValue = config.contains(groupedDarkness) ? config.getRaw(groupedDarkness) : config.getRaw(oldDarkness);
+		// 旧版任一开关为 false 就关闭黑暗，迁移后保留实际效果。
+		if (Boolean.FALSE.equals(oldValue)) {
+			config.set("demon_path.occult_eye.fear_darkness", false);
+		}
+
+		int removed = 0;
+		for (String path : new String[] {oldDarkness, groupedDarkness,
+				"shadow_dash.sacrificial_duration_ticks", "shadow_dash.sacrificial_slash_multiplier",
+				"covenants_and_weapons.weapons.legacy"}) {
+			if (config.contains(path)) {
+				config.remove(path);
+				removed++;
+			}
+		}
+		return removed;
 	}
 
 	private static Path backUp(Path file) throws IOException {

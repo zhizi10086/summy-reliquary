@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Player.class)
 public abstract class ShadowPlayerMixin implements DemonShadow.State {
 	@Unique
-	private static final EntityDataAccessor<Boolean> summyReliquary$shadowHidden =
-			SynchedEntityData.defineId(Player.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Byte> summyReliquary$shadowAppearance =
+			SynchedEntityData.defineId(Player.class, EntityDataSerializers.BYTE);
 	@Unique
 	private static final EntityDataAccessor<Integer> summyReliquary$shadowRetreat =
 			SynchedEntityData.defineId(Player.class, EntityDataSerializers.INT);
@@ -24,18 +24,27 @@ public abstract class ShadowPlayerMixin implements DemonShadow.State {
 
 	@Inject(method = "defineSynchedData", at = @At("TAIL"), require = 1)
 	private void summyReliquary$defineShadow(SynchedEntityData.Builder builder, CallbackInfo ci) {
-		builder.define(summyReliquary$shadowHidden, false);
+		builder.define(summyReliquary$shadowAppearance, (byte) 0);
 		builder.define(summyReliquary$shadowRetreat, -1);
 	}
 
 	@Override
-	public boolean summyReliquary$hidden() {
-		return summyReliquary$entityData().get(summyReliquary$shadowHidden);
+	public DemonShadow.Appearance summyReliquary$appearance() {
+		return switch (summyReliquary$entityData().get(summyReliquary$shadowAppearance)) {
+			case 1 -> DemonShadow.Appearance.ROBE;
+			case 2 -> DemonShadow.Appearance.DASH;
+			default -> DemonShadow.Appearance.VISIBLE;
+		};
 	}
 
 	@Override
-	public void summyReliquary$hidden(boolean hidden) {
-		summyReliquary$entityData().set(summyReliquary$shadowHidden, hidden);
+	public void summyReliquary$appearance(DemonShadow.Appearance appearance) {
+		byte value = switch (appearance) {
+			case VISIBLE -> 0;
+			case ROBE -> 1;
+			case DASH -> 2;
+		};
+		summyReliquary$entityData().set(summyReliquary$shadowAppearance, value);
 	}
 
 	@Override

@@ -56,7 +56,7 @@ public class RitualDaggerItem extends SwordItem {
 		}
 		// 1.8.2：暗仪刺刀仍是「遁入暗影」；献祭匕首换成「献祭」（自损换近战增伤）
 		boolean started = darkArts
-				? com.summy.reliquary.effect.ShadowDash.tryStart(serverPlayer, stack, true)
+				? com.summy.reliquary.effect.ShadowDash.tryStart(serverPlayer, stack)
 				: com.summy.reliquary.effect.Sacrifice.tryUse(serverPlayer);
 		if (!started) {
 			return InteractionResultHolder.fail(stack);
@@ -93,7 +93,7 @@ public class RitualDaggerItem extends SwordItem {
 				net.minecraft.world.entity.LivingEntity self = ReliquaryTooltips.localPlayer();
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.2",
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies
-								.shadowDashDurationTicks(self, true) / 20.0D));
+								.shadowDashDurationTicks(self) / 20.0D));
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.3",
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies
 								.shadowDashContactRadius(self)));

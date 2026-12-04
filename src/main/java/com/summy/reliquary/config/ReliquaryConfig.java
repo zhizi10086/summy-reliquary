@@ -379,8 +379,6 @@ public final class ReliquaryConfig {
 	private static final ModConfigSpec.DoubleValue FEAR_DAMAGE_MULTIPLIER;
 	/** 恐惧是否附带「黑暗」（1.6.6 起的新键） */
 	private static final ModConfigSpec.BooleanValue FEAR_DARKNESS;
-	/** 1.6.5 的旧键（当时误用了「失明」）；只为兼容旧配置里显式的关闭而保留 */
-	private static final ModConfigSpec.BooleanValue FEAR_BLINDNESS_LEGACY;
 	private static final ModConfigSpec.IntValue FEAR_MINING_FATIGUE_AMPLIFIER;
 	private static final ModConfigSpec.IntValue FEAR_SLOWNESS_AMPLIFIER;
 	private static final ModConfigSpec.IntValue FEAR_WEAKNESS_AMPLIFIER;
@@ -470,12 +468,8 @@ public final class ReliquaryConfig {
 
 	// ===== 遁入暗影（1.7.5：献祭匕首 / 暗仪刺刀） =====
 	private static final ModConfigSpec.BooleanValue ENABLE_SHADOW_DASH;
-	/** 献祭匕首：技能判定时长（tick） */
-	private static final ModConfigSpec.IntValue SHADOW_SACRIFICIAL_DURATION_TICKS;
 	/** 暗仪刺刀：技能判定时长（tick） */
 	private static final ModConfigSpec.IntValue SHADOW_DARK_ARTS_DURATION_TICKS;
-	/** 献祭匕首：基础斩击倍率 */
-	private static final ModConfigSpec.DoubleValue SHADOW_SACRIFICIAL_MULTIPLIER;
 	/** 暗仪刺刀：基础斩击倍率 */
 	private static final ModConfigSpec.DoubleValue SHADOW_DARK_ARTS_MULTIPLIER;
 	/** 接触判定半径 */
@@ -553,14 +547,6 @@ public final class ReliquaryConfig {
 
 		builder.translation("config.summy_reliquary.group.general").push("general");
 
-		builder.translation("config.summy_reliquary.group.general.maid")
-				.comment("邦邦女仆状态下，附近的掉落物会被吸向玩家。").push("maid");
-		RADIUS = builder
-				.comment("掉落物吸附半径（格）")
-				.translation("config.summy_reliquary.option.maid.radius")
-				.defineInRange("radius", DEFAULT_RADIUS, MIN_RADIUS, MAX_RADIUS);
-		builder.pop();
-
 		builder.translation("config.summy_reliquary.group.general.start")
 				.comment("每名玩家在同一存档可领取一次起始饰品。").push("start");
 		GRANT_START_ITEMS = builder
@@ -599,26 +585,45 @@ public final class ReliquaryConfig {
 				.defineInRange("natural_loot_chance_percent", 5, 0, 100);
 		builder.pop();
 
+		builder.translation("config.summy_reliquary.group.general.maid")
+				.comment("邦邦女仆状态下，附近的掉落物会被吸向玩家。").push("maid");
+		RADIUS = builder
+				.comment("掉落物吸附半径（格）")
+				.translation("config.summy_reliquary.option.maid.radius")
+				.defineInRange("radius", DEFAULT_RADIUS, MIN_RADIUS, MAX_RADIUS);
+		builder.pop();
+
 		builder.translation("config.summy_reliquary.group.general.shared_abilities").push("shared_abilities");
-		DIVINE_ACTION_CHARGE_SECONDS = builder
-				.comment("神圣行动键的长按蓄力时间（秒）")
-				.translation("config.summy_reliquary.option.divine_action.charge_seconds")
-				.defineInRange("charge_seconds", 1.0D, 0.1D, 60.0D);
 		FLIGHT_SPEED_MULTIPLIER = builder
 				.comment("终末天启、夜之幽魂和玄秘魔眼的飞行速度倍率（1 为原版创造飞行速度）")
 				.translation("config.summy_reliquary.option.revelation.flight_speed_multiplier")
 				.defineInRange("flight_speed_multiplier", 0.5D, 0.0D, 10.0D);
-		BEAM_BROADCAST_RADIUS = builder.comment("启示之光和恶魔之焰的特效同步半径（格）")
-				.translation("config.summy_reliquary.option.revelation.beam_broadcast_radius")
-				.defineInRange("beam_broadcast_radius", 128, 8, 1024);
+		DIVINE_ACTION_CHARGE_SECONDS = builder
+				.comment("神圣行动键的长按蓄力时间（秒）")
+				.translation("config.summy_reliquary.option.divine_action.charge_seconds")
+				.defineInRange("charge_seconds", 1.0D, 0.1D, 60.0D);
 		CHARGE_FOV_SCALE = builder
 				.comment("光束和神圣行动蓄力时的最大视野收缩比例（0.2 表示 20%）")
 				.translation("config.summy_reliquary.option.revelation.charge_fov_scale")
 				.defineInRange("charge_fov_scale", 0.15D, 0.0D, 0.9D);
+		BEAM_BROADCAST_RADIUS = builder.comment("启示之光和恶魔之焰的特效同步半径（格）")
+				.translation("config.summy_reliquary.option.revelation.beam_broadcast_radius")
+				.defineInRange("beam_broadcast_radius", 128, 8, 1024);
 		builder.pop();
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.combat_rules").push("combat_rules");
+
+		builder.translation("config.summy_reliquary.group.combat_rules.attack_and_targets").push("attack_and_targets");
+		MAX_ATTACK_SPEED = builder
+				.comment("攻击速度上限（次/秒）")
+				.translation("config.summy_reliquary.option.combat.max_attack_speed")
+				.defineInRange("max_attack_speed", 4.0D, 0.0D, 1024.0D);
+		AFFECT_TARGET_DUMMIES = builder
+				.comment("救恩与神性光环是否影响训练人偶")
+				.translation("config.summy_reliquary.option.combat.affect_target_dummies")
+				.define("affect_target_dummies", true);
+		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.combat_rules.hurt_protection").push("hurt_protection");
 		ENABLE_INVULNERABILITY_CHANGE = builder
@@ -656,17 +661,6 @@ public final class ReliquaryConfig {
 				.comment("是否对玩家目标启用真伤补差")
 				.translation("config.summy_reliquary.option.combat.true_damage_limit_affects_players")
 				.define("true_damage_limit_affects_players", false);
-		builder.pop();
-
-		builder.translation("config.summy_reliquary.group.combat_rules.attack_and_targets").push("attack_and_targets");
-		MAX_ATTACK_SPEED = builder
-				.comment("攻击速度上限（次/秒）")
-				.translation("config.summy_reliquary.option.combat.max_attack_speed")
-				.defineInRange("max_attack_speed", 4.0D, 0.0D, 1024.0D);
-		AFFECT_TARGET_DUMMIES = builder
-				.comment("救恩与神性光环是否影响训练人偶")
-				.translation("config.summy_reliquary.option.combat.affect_target_dummies")
-				.define("affect_target_dummies", true);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.combat_rules.diagnostics").push("diagnostics");
@@ -878,24 +872,31 @@ public final class ReliquaryConfig {
 		HALO_MAX_HEALTH = builder.comment("生命上限加成（点）")
 				.translation("config.summy_reliquary.option.the_halo.max_health")
 				.defineInRange("max_health", 4.0D, 0.0D, 1024.0D);
-		HALO_ATTACK_DAMAGE = builder.comment("攻击力加成（点）")
-				.translation("config.summy_reliquary.option.the_halo.attack_damage")
-				.defineInRange("attack_damage", 2.0D, 0.0D, 1024.0D);
-		HALO_ATTACK_SPEED = builder.comment("攻击速度加成（次/秒）")
-				.translation("config.summy_reliquary.option.the_halo.attack_speed")
-				.defineInRange("attack_speed", 0.2D, 0.0D, 64.0D);
 		HALO_ARMOR = builder.comment("护甲加成（点）")
 				.translation("config.summy_reliquary.option.the_halo.armor")
 				.defineInRange("armor", 2.0D, 0.0D, 1024.0D);
 		HALO_ARMOR_TOUGHNESS = builder.comment("盔甲韧性加成（点）")
 				.translation("config.summy_reliquary.option.the_halo.armor_toughness")
 				.defineInRange("armor_toughness", 2.0D, 0.0D, 1024.0D);
+		HALO_ATTACK_DAMAGE = builder.comment("攻击力加成（点）")
+				.translation("config.summy_reliquary.option.the_halo.attack_damage")
+				.defineInRange("attack_damage", 2.0D, 0.0D, 1024.0D);
+		HALO_ATTACK_SPEED = builder.comment("攻击速度加成（次/秒）")
+				.translation("config.summy_reliquary.option.the_halo.attack_speed")
+				.defineInRange("attack_speed", 0.2D, 0.0D, 64.0D);
 		HALO_MOVEMENT_PERCENT = builder.comment("移动速度加成（%）")
 				.translation("config.summy_reliquary.option.the_halo.movement_percent")
 				.defineInRange("movement_percent", 10, 0, 1000);
 		HALO_BREAK_SPEED_PERCENT = builder.comment("挖掘速度加成（%）")
 				.translation("config.summy_reliquary.option.the_halo.break_speed_percent")
 				.defineInRange("break_speed_percent", 10, 0, 1000);
+		HALO_REGEN_THRESHOLD_PERCENT = builder
+				.comment("获得启示后，触发生命回复的低血量门槛（最大生命的 %）")
+				.translation("config.summy_reliquary.option.the_halo.regen_health_threshold_percent")
+				.defineInRange("regen_health_threshold_percent", 50, 1, 100);
+		HALO_REGEN_AMPLIFIER = builder.comment("生命回复等级（0 为 I）")
+				.translation("config.summy_reliquary.option.the_halo.regen_amplifier")
+				.defineInRange("regen_amplifier", 0, 0, 9);
 		HALO_SIN_MULTIPLIER = builder
 				.comment("佩戴七罪之源且有已激活未赎清的罪时的属性倍率")
 				.translation("config.summy_reliquary.option.the_halo.sin_multiplier")
@@ -904,13 +905,6 @@ public final class ReliquaryConfig {
 				.comment("佩戴美德时的光环属性倍率")
 				.translation("config.summy_reliquary.option.the_halo.virtue_multiplier")
 				.defineInRange("virtue_multiplier", 2.0D, 0.0D, 100.0D);
-		HALO_REGEN_THRESHOLD_PERCENT = builder
-				.comment("获得启示后，触发生命回复的低血量门槛（最大生命的 %）")
-				.translation("config.summy_reliquary.option.the_halo.regen_health_threshold_percent")
-				.defineInRange("regen_health_threshold_percent", 50, 1, 100);
-		HALO_REGEN_AMPLIFIER = builder.comment("生命回复等级（0 为 I）")
-				.translation("config.summy_reliquary.option.the_halo.regen_amplifier")
-				.defineInRange("regen_amplifier", 0, 0, 9);
 		builder.pop();
 		builder.pop();
 
@@ -949,6 +943,20 @@ public final class ReliquaryConfig {
 		SOUL_REFRESH_SECONDS = builder.comment("魂心补满间隔（秒）")
 				.translation("config.summy_reliquary.option.spirit_altar.soul_refresh_seconds")
 				.defineInRange("soul_refresh_seconds", 30, 1, 3600);
+		SOUL_SHATTER_RADIUS = builder.comment("魂心耗尽时的击退半径（格）")
+				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_radius")
+				.defineInRange("soul_shatter_radius", 7, 1, 64);
+		SOUL_SHATTER_KNOCKBACK = builder
+				.comment("魂心耗尽时的击退强度")
+				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_knockback")
+				.defineInRange("soul_shatter_knockback", 2.0D, 0.0D, 20.0D);
+		SOUL_SHATTER_INVULNERABLE_SECONDS = builder
+				.comment("魂心耗尽后的无敌时间（秒）")
+				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_invulnerable_seconds")
+				.defineInRange("soul_shatter_invulnerable_seconds", 5.0D, 0.0D, 60.0D);
+		DEATH_IMMUNITY_PERCENT = builder.comment("灵台套装或咒印的免死概率（%）")
+				.translation("config.summy_reliquary.option.spirit_altar.death_immunity_percent")
+				.defineInRange("death_immunity_percent", 20, 0, 100);
 		ENABLE_SOUL_HEART_HUD = builder
 				.comment("是否显示蓝色魂心")
 				.translation("config.summy_reliquary.option.spirit_altar.enable_soul_heart_hud")
@@ -961,21 +969,79 @@ public final class ReliquaryConfig {
 				.comment("额外心条的上下偏移（像素，正数向下，负数向上）")
 				.translation("config.summy_reliquary.option.spirit_altar.soul_heart_hud_offset_y")
 				.defineInRange("soul_heart_hud_offset_y", 0, -40, 40);
-		SOUL_SHATTER_KNOCKBACK = builder
-				.comment("魂心耗尽时的击退强度")
-				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_knockback")
-				.defineInRange("soul_shatter_knockback", 2.0D, 0.0D, 20.0D);
-		SOUL_SHATTER_RADIUS = builder.comment("魂心耗尽时的击退半径（格）")
-				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_radius")
-				.defineInRange("soul_shatter_radius", 7, 1, 64);
-		SOUL_SHATTER_INVULNERABLE_SECONDS = builder
-				.comment("魂心耗尽后的无敌时间（秒）")
-				.translation("config.summy_reliquary.option.spirit_altar.soul_shatter_invulnerable_seconds")
-				.defineInRange("soul_shatter_invulnerable_seconds", 5.0D, 0.0D, 60.0D);
-		DEATH_IMMUNITY_PERCENT = builder.comment("灵台套装或咒印的免死概率（%）")
-				.translation("config.summy_reliquary.option.spirit_altar.death_immunity_percent")
-				.defineInRange("death_immunity_percent", 20, 0, 100);
 		builder.pop();
+		builder.pop();
+
+		builder.translation("config.summy_reliquary.group.angel_path.revelation_progression").push("revelation_progression");
+		REVEAL_SECONDS = builder.comment("揭示坐标所需的累计佩戴时间（秒）")
+				.translation("config.summy_reliquary.option.revelation.reveal_seconds")
+				.defineInRange("reveal_seconds", 600, 1, 86400);
+		REVEAL_RADIUS = builder.comment("揭示坐标距世界出生点的最大距离（格）")
+				.translation("config.summy_reliquary.option.revelation.coordinate_radius")
+				.defineInRange("coordinate_radius", 1000, 1, 100000);
+		TRANSFORM_RADIUS = builder.comment("转化时允许偏离揭示坐标的水平距离（格）")
+				.translation("config.summy_reliquary.option.revelation.transform_radius")
+				.defineInRange("transform_radius", 8, 1, 128);
+		TRANSFORM_SECONDS = builder.comment("完成转化需持续满足条件的时间（秒）")
+				.translation("config.summy_reliquary.option.revelation.transform_seconds")
+				.defineInRange("transform_seconds", 5, 1, 3600);
+		TRANSFORM_MAX_MOVE_BLOCKS = builder
+				.comment("转化计时中允许的最大移动距离（格）")
+				.translation("config.summy_reliquary.option.revelation.transform_max_move_blocks")
+				.defineInRange("transform_max_move_blocks", 1.0D, 0.05D, 64.0D);
+		STAR_ATTACK_SPEED_PERCENT = builder.comment("伯列恒之星、终末天启与神性的攻击速度加成（%）")
+				.translation("config.summy_reliquary.option.revelation.attack_speed_percent")
+				.defineInRange("attack_speed_percent", 20, 0, 1000);
+		STAR_DAMAGE_PERCENT = builder.comment("伯列恒之星与终末天启的造成伤害加成（%）")
+				.translation("config.summy_reliquary.option.revelation.damage_percent")
+				.defineInRange("damage_percent", 20, 0, 1000);
+		FINAL_SOUL_HEARTS = builder.comment("终末天启与神性提供的魂心数量")
+				.translation("config.summy_reliquary.option.revelation.final_soul_hearts")
+				.defineInRange("final_soul_hearts", 2, 0, 1024);
+		builder.pop();
+
+		builder.translation("config.summy_reliquary.group.angel_path.revelation_beam").push("revelation_beam");
+		BEAM_CHARGE_SECONDS = builder.comment("启示之光的蓄力时间（秒）")
+				.translation("config.summy_reliquary.option.revelation.beam_charge_seconds")
+				.defineInRange("beam_charge_seconds", 2.5D, 0.1D, 60.0D);
+		BEAM_LENGTH = builder.comment("启示之光的光柱长度（格）")
+				.translation("config.summy_reliquary.option.revelation.beam_length")
+				.defineInRange("beam_length", 21, 1, 128);
+		BEAM_RADIUS = builder.comment("启示之光的光柱半径（格）")
+				.translation("config.summy_reliquary.option.revelation.beam_radius")
+				.defineInRange("beam_radius", 2, 0, 32);
+		BEAM_DURATION_SECONDS = builder.comment("启示之光的照射时长（秒）")
+				.translation("config.summy_reliquary.option.revelation.beam_duration_seconds")
+				.defineInRange("beam_duration_seconds", 1.5D, 0.1D, 60.0D);
+		BEAM_DAMAGE_PER_TICK = builder
+				.comment("启示之光每次结算的伤害（点）")
+				.translation("config.summy_reliquary.option.revelation.beam_damage_per_tick")
+				.defineInRange("beam_damage_per_tick", 7, 0, 10000);
+		BEAM_DAMAGE_INTERVAL_SECONDS = builder.comment("启示之光的伤害结算间隔（秒）")
+				.translation("config.summy_reliquary.option.revelation.beam_damage_interval_seconds")
+				.defineInRange("beam_damage_interval_seconds", 0.1D, 0.05D, 10.0D);
+		BEAM_COOLDOWN_SECONDS = builder.comment("发射启示之光后的冷却时间（秒）")
+				.translation("config.summy_reliquary.option.revelation.beam_cooldown_seconds")
+				.defineInRange("beam_cooldown_seconds", 10, 0, 3600);
+		builder.pop();
+
+		builder.translation("config.summy_reliquary.group.angel_path.revelation_light")
+				.comment("启示伤害可施加启示之光，带有此状态的生物死亡时有概率掉落心之碎片。").push("revelation_light");
+		ENABLE_REVELATION_LIGHT_BUFF = builder
+				.comment("启示伤害是否施加启示之光")
+				.translation("config.summy_reliquary.option.revelation_light.enable_buff")
+				.define("enable_buff", true);
+		REVELATION_LIGHT_BUFF_SECONDS = builder.comment("启示之光状态持续时间（秒）")
+				.translation("config.summy_reliquary.option.revelation_light.buff_seconds")
+				.defineInRange("buff_seconds", 7.0D, 0.1D, 600.0D);
+		ENABLE_HEART_SHARD_DROP = builder.comment("是否启用心之碎片掉落")
+				.translation("config.summy_reliquary.option.revelation_light.enable_heart_shard_drop")
+				.define("enable_heart_shard_drop", true);
+		HEART_SHARD_DROPS = new RareMaterialDropConfig(builder, "revelation_light");
+		LOG_DROP_CHECKS = builder
+				.comment("是否记录心之碎片的掉落判定")
+				.translation("config.summy_reliquary.option.revelation_light.log_drop_checks")
+				.define("log_drop_checks", true);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.angel_path.habit")
@@ -1034,6 +1100,10 @@ public final class ReliquaryConfig {
 				.comment("同时佩戴神性时的圣光触发概率（%）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_chance_percent_godhead")
 				.defineInRange("holy_light_chance_percent_godhead", 25, 0, 100);
+		HOLY_LIGHT_CHANCE_PERCENT_SPEAR = builder
+				.comment("圣光短矛命中与炽天使之枪投掷撞击的基础圣光概率（%）")
+				.translation("config.summy_reliquary.option.holy_light.holy_light_chance_percent_spear")
+				.defineInRange("holy_light_chance_percent_spear", 10, 0, 100);
 		HOLY_LIGHT_DAMAGE_PERCENT = builder.comment("圣光伤害占本次命中减伤前伤害的比例（%）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_damage_percent")
 				.defineInRange("holy_light_damage_percent", 150, 0, 10000);
@@ -1043,10 +1113,6 @@ public final class ReliquaryConfig {
 		HOLY_LIGHT_SECONDARY_PERCENT = builder.comment("次目标承受的圣光余波或投掷强化比例（%）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_secondary_percent")
 				.defineInRange("holy_light_secondary_percent", 85, 0, 100);
-		HOLY_LIGHT_CHANCE_PERCENT_SPEAR = builder
-				.comment("圣光短矛命中与炽天使之枪投掷撞击的基础圣光概率（%）")
-				.translation("config.summy_reliquary.option.holy_light.holy_light_chance_percent_spear")
-				.defineInRange("holy_light_chance_percent_spear", 10, 0, 100);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.angel_path.holy_mantle")
@@ -1086,6 +1152,9 @@ public final class ReliquaryConfig {
 		SACRED_HEART_DAMAGE_PERCENT = builder.comment("造成伤害加成（%）")
 				.translation("config.summy_reliquary.option.sacred_heart.damage_percent")
 				.defineInRange("damage_percent", 30, 0, 10000);
+		ENABLE_ARROW_HOMING = builder.comment("是否启用箭矢追踪")
+				.translation("config.summy_reliquary.option.sacred_heart.enable_arrow_homing")
+				.define("enable_arrow_homing", true);
 		SACRED_HEART_ARROW_RADIUS = builder.comment("以箭矢为中心的追踪半径（格）")
 				.translation("config.summy_reliquary.option.sacred_heart.arrow_homing_radius")
 				.defineInRange("arrow_homing_radius", 8.0D, 1.0D, 64.0D);
@@ -1093,9 +1162,6 @@ public final class ReliquaryConfig {
 				.comment("同时佩戴神性时的箭矢追踪半径（格）")
 				.translation("config.summy_reliquary.option.sacred_heart.arrow_homing_radius_godhead")
 				.defineInRange("arrow_homing_radius_godhead", 12.0D, 1.0D, 128.0D);
-		ENABLE_ARROW_HOMING = builder.comment("是否启用箭矢追踪")
-				.translation("config.summy_reliquary.option.sacred_heart.enable_arrow_homing")
-				.define("enable_arrow_homing", true);
 		SACRED_HEART_THROW_SPEED_PERCENT = builder
 				.comment("圣光短矛和炽天使之枪的投掷初速加成（%）")
 				.translation("config.summy_reliquary.option.sacred_heart.throw_speed_bonus_percent")
@@ -1107,102 +1173,30 @@ public final class ReliquaryConfig {
 		ENABLE_GODHEAD = builder.comment("是否启用神性")
 				.translation("config.summy_reliquary.option.godhead.enable_godhead")
 				.define("enable_godhead", true);
-		GODHEAD_BEAM_CHARGE_SECONDS = builder.comment("启示之光的蓄力时间（秒）")
-				.translation("config.summy_reliquary.option.godhead.beam_charge_seconds")
-				.defineInRange("beam_charge_seconds", 1.5D, 0.1D, 60.0D);
-		GODHEAD_BEAM_COOLDOWN_SECONDS = builder.comment("启示之光的冷却时间（秒）")
-				.translation("config.summy_reliquary.option.godhead.beam_cooldown_seconds")
-				.defineInRange("beam_cooldown_seconds", 5.0D, 0.0D, 3600.0D);
-		GODHEAD_BEAM_RADIUS = builder.comment("启示之光的光柱半径（格）")
-				.translation("config.summy_reliquary.option.godhead.beam_radius")
-				.defineInRange("beam_radius", 3, 0, 32);
-		GODHEAD_BEAM_LENGTH = builder.comment("启示之光的射程（格）")
-				.translation("config.summy_reliquary.option.godhead.beam_length")
-				.defineInRange("beam_length", 35, 1, 128);
-		GODHEAD_SALVATION_RADIUS = builder.comment("佩戴神性时的救恩领域半径（格）")
-				.translation("config.summy_reliquary.option.godhead.salvation_radius")
-				.defineInRange("salvation_radius", 5.0D, 0.5D, 32.0D);
+		GODHEAD_DAMAGE_PERCENT = builder.comment("造成伤害加成（%）")
+				.translation("config.summy_reliquary.option.godhead.damage_percent")
+				.defineInRange("damage_percent", 20, 0, 10000);
 		GODHEAD_AURA_RADIUS = builder.comment("神性光环半径（格）")
 				.translation("config.summy_reliquary.option.godhead.aura_radius")
 				.defineInRange("aura_radius", 8.0D, 0.5D, 32.0D);
 		GODHEAD_AURA_DAMAGE = builder.comment("神性光环每次结算的伤害（点）")
 				.translation("config.summy_reliquary.option.godhead.aura_damage")
 				.defineInRange("aura_damage", 2, 0, 10000);
-		GODHEAD_DAMAGE_PERCENT = builder.comment("造成伤害加成（%）")
-				.translation("config.summy_reliquary.option.godhead.damage_percent")
-				.defineInRange("damage_percent", 20, 0, 10000);
-		builder.pop();
-
-		builder.translation("config.summy_reliquary.group.angel_path.revelation_progression").push("revelation_progression");
-		REVEAL_SECONDS = builder.comment("揭示坐标所需的累计佩戴时间（秒）")
-				.translation("config.summy_reliquary.option.revelation.reveal_seconds")
-				.defineInRange("reveal_seconds", 600, 1, 86400);
-		REVEAL_RADIUS = builder.comment("揭示坐标距世界出生点的最大距离（格）")
-				.translation("config.summy_reliquary.option.revelation.coordinate_radius")
-				.defineInRange("coordinate_radius", 1000, 1, 100000);
-		STAR_ATTACK_SPEED_PERCENT = builder.comment("伯列恒之星、终末天启与神性的攻击速度加成（%）")
-				.translation("config.summy_reliquary.option.revelation.attack_speed_percent")
-				.defineInRange("attack_speed_percent", 20, 0, 1000);
-		STAR_DAMAGE_PERCENT = builder.comment("伯列恒之星与终末天启的造成伤害加成（%）")
-				.translation("config.summy_reliquary.option.revelation.damage_percent")
-				.defineInRange("damage_percent", 20, 0, 1000);
-		FINAL_SOUL_HEARTS = builder.comment("终末天启与神性提供的魂心数量")
-				.translation("config.summy_reliquary.option.revelation.final_soul_hearts")
-				.defineInRange("final_soul_hearts", 2, 0, 1024);
-		TRANSFORM_RADIUS = builder.comment("转化时允许偏离揭示坐标的水平距离（格）")
-				.translation("config.summy_reliquary.option.revelation.transform_radius")
-				.defineInRange("transform_radius", 8, 1, 128);
-		TRANSFORM_SECONDS = builder.comment("完成转化需持续满足条件的时间（秒）")
-				.translation("config.summy_reliquary.option.revelation.transform_seconds")
-				.defineInRange("transform_seconds", 5, 1, 3600);
-		TRANSFORM_MAX_MOVE_BLOCKS = builder
-				.comment("转化计时中允许的最大移动距离（格）")
-				.translation("config.summy_reliquary.option.revelation.transform_max_move_blocks")
-				.defineInRange("transform_max_move_blocks", 1.0D, 0.05D, 64.0D);
-		builder.pop();
-
-		builder.translation("config.summy_reliquary.group.angel_path.revelation_beam").push("revelation_beam");
-		BEAM_LENGTH = builder.comment("启示之光的光柱长度（格）")
-				.translation("config.summy_reliquary.option.revelation.beam_length")
-				.defineInRange("beam_length", 21, 1, 128);
-		BEAM_RADIUS = builder.comment("启示之光的光柱半径（格）")
-				.translation("config.summy_reliquary.option.revelation.beam_radius")
-				.defineInRange("beam_radius", 2, 0, 32);
-		BEAM_DAMAGE_PER_TICK = builder
-				.comment("启示之光每次结算的伤害（点）")
-				.translation("config.summy_reliquary.option.revelation.beam_damage_per_tick")
-				.defineInRange("beam_damage_per_tick", 7, 0, 10000);
-		BEAM_DURATION_SECONDS = builder.comment("启示之光的照射时长（秒）")
-				.translation("config.summy_reliquary.option.revelation.beam_duration_seconds")
-				.defineInRange("beam_duration_seconds", 1.5D, 0.1D, 60.0D);
-		BEAM_DAMAGE_INTERVAL_SECONDS = builder.comment("启示之光的伤害结算间隔（秒）")
-				.translation("config.summy_reliquary.option.revelation.beam_damage_interval_seconds")
-				.defineInRange("beam_damage_interval_seconds", 0.1D, 0.05D, 10.0D);
-		BEAM_CHARGE_SECONDS = builder.comment("启示之光的蓄力时间（秒）")
-				.translation("config.summy_reliquary.option.revelation.beam_charge_seconds")
-				.defineInRange("beam_charge_seconds", 2.5D, 0.1D, 60.0D);
-		BEAM_COOLDOWN_SECONDS = builder.comment("发射启示之光后的冷却时间（秒）")
-				.translation("config.summy_reliquary.option.revelation.beam_cooldown_seconds")
-				.defineInRange("beam_cooldown_seconds", 10, 0, 3600);
-		builder.pop();
-
-		builder.translation("config.summy_reliquary.group.angel_path.revelation_light")
-				.comment("启示伤害可施加启示之光，带有此状态的生物死亡时有概率掉落心之碎片。").push("revelation_light");
-		ENABLE_REVELATION_LIGHT_BUFF = builder
-				.comment("启示伤害是否施加启示之光")
-				.translation("config.summy_reliquary.option.revelation_light.enable_buff")
-				.define("enable_buff", true);
-		REVELATION_LIGHT_BUFF_SECONDS = builder.comment("启示之光状态持续时间（秒）")
-				.translation("config.summy_reliquary.option.revelation_light.buff_seconds")
-				.defineInRange("buff_seconds", 7.0D, 0.1D, 600.0D);
-		ENABLE_HEART_SHARD_DROP = builder.comment("是否启用心之碎片掉落")
-				.translation("config.summy_reliquary.option.revelation_light.enable_heart_shard_drop")
-				.define("enable_heart_shard_drop", true);
-		HEART_SHARD_DROPS = new RareMaterialDropConfig(builder, "revelation_light");
-		LOG_DROP_CHECKS = builder
-				.comment("是否记录心之碎片的掉落判定")
-				.translation("config.summy_reliquary.option.revelation_light.log_drop_checks")
-				.define("log_drop_checks", true);
+		GODHEAD_SALVATION_RADIUS = builder.comment("佩戴神性时的救恩领域半径（格）")
+				.translation("config.summy_reliquary.option.godhead.salvation_radius")
+				.defineInRange("salvation_radius", 5.0D, 0.5D, 32.0D);
+		GODHEAD_BEAM_CHARGE_SECONDS = builder.comment("启示之光的蓄力时间（秒）")
+				.translation("config.summy_reliquary.option.godhead.beam_charge_seconds")
+				.defineInRange("beam_charge_seconds", 1.5D, 0.1D, 60.0D);
+		GODHEAD_BEAM_LENGTH = builder.comment("启示之光的射程（格）")
+				.translation("config.summy_reliquary.option.godhead.beam_length")
+				.defineInRange("beam_length", 35, 1, 128);
+		GODHEAD_BEAM_RADIUS = builder.comment("启示之光的光柱半径（格）")
+				.translation("config.summy_reliquary.option.godhead.beam_radius")
+				.defineInRange("beam_radius", 3, 0, 32);
+		GODHEAD_BEAM_COOLDOWN_SECONDS = builder.comment("启示之光的冷却时间（秒）")
+				.translation("config.summy_reliquary.option.godhead.beam_cooldown_seconds")
+				.defineInRange("beam_cooldown_seconds", 5.0D, 0.0D, 3600.0D);
 		builder.pop();
 		builder.pop();
 
@@ -1219,16 +1213,16 @@ public final class ReliquaryConfig {
 		DEMON_CHARGE_SECONDS = builder.comment("长按使用键签约所需的蓄力时间（秒）")
 				.translation("config.summy_reliquary.option.demon_deal.charge_seconds")
 				.defineInRange("charge_seconds", 5.0D, 0.1D, 60.0D);
+		DEMON_CHARGE_FOV_SCALE = builder
+				.comment("签约蓄力时的最大视野收缩比例（0.2 表示 20%）")
+				.translation("config.summy_reliquary.option.demon_deal.charge_fov_scale")
+				.defineInRange("charge_fov_scale", 0.20D, 0.0D, 0.9D);
 		DEMON_LINE_DELAY_TICKS = builder.comment("对话相邻两句的间隔（游戏刻）")
 				.translation("config.summy_reliquary.option.demon_deal.line_delay_ticks")
 				.defineInRange("line_delay_ticks", 40, 1, 400);
 		DEMON_ERROR_COOLDOWN_SECONDS = builder.comment("地点错误提示的最短间隔（秒）")
 				.translation("config.summy_reliquary.option.demon_deal.error_message_cooldown_seconds")
 				.defineInRange("error_message_cooldown_seconds", 5, 0, 3600);
-		DEMON_CHARGE_FOV_SCALE = builder
-				.comment("签约蓄力时的最大视野收缩比例（0.2 表示 20%）")
-				.translation("config.summy_reliquary.option.demon_deal.charge_fov_scale")
-				.defineInRange("charge_fov_scale", 0.20D, 0.0D, 0.9D);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.demon_pact")
@@ -1264,15 +1258,15 @@ public final class ReliquaryConfig {
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.demon_pact.curses").push("curses");
+		PACT_MAX_EFFECTIVE_CURSES = builder.comment("计入属性和吸血加成的诅咒上限，含已激活的七罪")
+				.translation("config.summy_reliquary.option.demon_pact.max_effective_curses")
+				.defineInRange("max_effective_curses", 20, 1, 100);
 		PACT_HEALTH_PER_CURSE_PERCENT = builder.comment("每条生效诅咒的生命上限加成（%）")
 				.translation("config.summy_reliquary.option.demon_pact.health_per_curse_percent")
 				.defineInRange("health_per_curse_percent", 2.0D, 0.0D, 1000.0D);
 		PACT_SPEED_PER_CURSE_PERCENT = builder.comment("每条生效诅咒的移动速度加成（%）")
 				.translation("config.summy_reliquary.option.demon_pact.speed_per_curse_percent")
 				.defineInRange("speed_per_curse_percent", 2.0D, 0.0D, 1000.0D);
-		PACT_MAX_EFFECTIVE_CURSES = builder.comment("计入属性和吸血加成的诅咒上限，含已激活的七罪")
-				.translation("config.summy_reliquary.option.demon_pact.max_effective_curses")
-				.defineInRange("max_effective_curses", 20, 1, 100);
 		PACT_SPEED_CAP_PERCENT = builder.comment("诅咒提供的移动速度加成上限（%）")
 				.translation("config.summy_reliquary.option.demon_pact.speed_cap_percent")
 				.defineInRange("speed_cap_percent", 30.0D, 0.0D, 100.0D);
@@ -1317,12 +1311,12 @@ public final class ReliquaryConfig {
 		EVIL_DAILY_CAP = builder.comment("每游戏日可获得的邪恶度上限")
 				.translation("config.summy_reliquary.option.demon_pact.evil_daily_cap")
 				.defineInRange("evil_daily_cap", 100.0D, 0.0D, 100000.0D);
-		EVIL_DAILY_DECAY = builder.comment("未满时每日扣除的基础邪恶度")
-				.translation("config.summy_reliquary.option.demon_pact.evil_daily_decay")
-				.defineInRange("evil_daily_decay", 5.0D, 0.0D, 10000.0D);
 		EVIL_FRIENDLY_DAILY_CAP = builder.comment("击杀友善生物每日可获得的邪恶度上限")
 				.translation("config.summy_reliquary.option.demon_pact.evil_friendly_daily_cap")
 				.defineInRange("evil_friendly_daily_cap", 20.0D, 0.0D, 100000.0D);
+		EVIL_DAILY_DECAY = builder.comment("未满时每日扣除的基础邪恶度")
+				.translation("config.summy_reliquary.option.demon_pact.evil_daily_decay")
+				.defineInRange("evil_daily_decay", 5.0D, 0.0D, 10000.0D);
 		builder.pop();
 		builder.pop();
 
@@ -1330,15 +1324,15 @@ public final class ReliquaryConfig {
 		ENABLE_ROBE = builder.comment("是否启用仪式法袍")
 				.translation("config.summy_reliquary.option.demon_pact.enable_robe")
 				.define("enable_robe", true);
-		ROBE_BLACK_HEARTS = builder.comment("仪式法袍提供的额外黑心数量")
-				.translation("config.summy_reliquary.option.demon_pact.robe_black_hearts")
-				.defineInRange("robe_black_hearts", 2.0D, 0.0D, 100.0D);
 		ROBE_SHADOW_LIGHT = builder.comment("仪式法袍可隐身的最高亮度")
 				.translation("config.summy_reliquary.option.demon_pact.robe_shadow_light")
 				.defineInRange("robe_shadow_light", 7, 0, 15);
 		ROBE_ATTACK_DAMAGE = builder.comment("仪式法袍的攻击力加成（点）")
 				.translation("config.summy_reliquary.option.demon_pact.robe_attack_damage")
 				.defineInRange("robe_attack_damage", 2.0D, 0.0D, 1024.0D);
+		ROBE_BLACK_HEARTS = builder.comment("仪式法袍提供的额外黑心数量")
+				.translation("config.summy_reliquary.option.demon_pact.robe_black_hearts")
+				.defineInRange("robe_black_hearts", 2.0D, 0.0D, 100.0D);
 		ROBE_DAILY_DECAY = builder.comment("佩戴仪式法袍时每日自然减少的邪恶度")
 				.translation("config.summy_reliquary.option.demon_pact.robe_daily_decay")
 				.defineInRange("robe_daily_decay", 3.0D, 0.0D, 10000.0D);
@@ -1363,6 +1357,9 @@ public final class ReliquaryConfig {
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.the_mark").push("the_mark");
+		MARK_BLACK_HEARTS = builder.comment("咒印提供的额外黑心数量")
+				.translation("config.summy_reliquary.option.demon_pact.mark_black_hearts")
+				.defineInRange("mark_black_hearts", 3.0D, 0.0D, 100.0D);
 		MARK_SHATTER_DAMAGE = builder.comment("佩戴咒印时的黑心爆发伤害（点，0 沿用基础值）")
 				.translation("config.summy_reliquary.option.demon_pact.mark_shatter_damage")
 				.defineInRange("mark_shatter_damage", 40.0D, 0.0D, 100000.0D);
@@ -1373,26 +1370,6 @@ public final class ReliquaryConfig {
 		MARK_STOPS_EVIL_DECAY = builder.comment("佩戴咒印时是否停止邪恶度自然衰减")
 				.translation("config.summy_reliquary.option.demon_pact.mark_stops_evil_decay")
 				.define("mark_stops_evil_decay", true);
-		MARK_BLACK_HEARTS = builder.comment("咒印提供的额外黑心数量")
-				.translation("config.summy_reliquary.option.demon_pact.mark_black_hearts")
-				.defineInRange("mark_black_hearts", 3.0D, 0.0D, 100.0D);
-		builder.pop();
-
-		builder.translation("config.summy_reliquary.group.demon_path.vengeful_spirit").push("vengeful_spirit");
-		VENGEFUL_HELLFIRE_DAMAGE = builder.comment("复仇之魂每秒造成的狱火伤害（点）")
-				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_damage")
-				.defineInRange("vengeful_hellfire_damage", 6.0D, 0.0D, 100000.0D);
-		VENGEFUL_HELLFIRE_RADIUS = builder.comment("复仇之魂的狱火范围（格）")
-				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius")
-				.defineInRange("vengeful_hellfire_radius", 3, 1, 32);
-		VENGEFUL_HELLFIRE_RADIUS_BRIMSTONE = builder
-				.comment("复仇之魂与硫磺火同戴时的狱火范围（格）")
-				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius_brimstone")
-				.defineInRange("vengeful_hellfire_radius_brimstone", 4, 1, 32);
-		VENGEFUL_HELLFIRE_RADIUS_ABADDON = builder
-				.comment("复仇之魂与亚巴顿同戴时的狱火范围（格）")
-				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius_abaddon")
-				.defineInRange("vengeful_hellfire_radius_abaddon", 5, 1, 64);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.night_wraith").push("night_wraith");
@@ -1415,21 +1392,12 @@ public final class ReliquaryConfig {
 		FEAR_AFFECTS_PLAYERS = builder.comment("恐惧是否影响玩家")
 				.translation("config.summy_reliquary.option.occult_eye.fear_affects_players")
 				.define("fear_affects_players", true);
-		FEAR_GLOW = builder.comment("是否使注视目标发光")
-				.translation("config.summy_reliquary.option.occult_eye.fear_glow")
-				.define("fear_glow", true);
-		FEAR_GLOW_AFFECTS_PLAYERS = builder.comment("注视时是否使玩家发光")
-				.translation("config.summy_reliquary.option.occult_eye.fear_glow_affects_players")
-				.define("fear_glow_affects_players", true);
 		FEAR_DAMAGE_MULTIPLIER = builder.comment("对注视目标的伤害倍率")
 				.translation("config.summy_reliquary.option.occult_eye.fear_damage_multiplier")
 				.defineInRange("fear_damage_multiplier", 1.3D, 1.0D, 100.0D);
 		FEAR_DARKNESS = builder.comment("恐惧是否附带黑暗")
 				.translation("config.summy_reliquary.option.occult_eye.fear_darkness")
 				.define("fear_darkness", true);
-		FEAR_BLINDNESS_LEGACY = builder.comment("旧版黑暗开关，设为 false 仍会关闭黑暗效果")
-				.translation("config.summy_reliquary.option.occult_eye.fear_blindness")
-				.define("fear_blindness", true);
 		FEAR_MINING_FATIGUE_AMPLIFIER = builder.comment("恐惧附带的挖掘疲劳等级（0 为 I）")
 				.translation("config.summy_reliquary.option.occult_eye.fear_mining_fatigue_amplifier")
 				.defineInRange("fear_mining_fatigue_amplifier", 2, 0, 9);
@@ -1439,6 +1407,12 @@ public final class ReliquaryConfig {
 		FEAR_WEAKNESS_AMPLIFIER = builder.comment("恐惧附带的虚弱等级（0 为 I）")
 				.translation("config.summy_reliquary.option.occult_eye.fear_weakness_amplifier")
 				.defineInRange("fear_weakness_amplifier", 9, 0, 9);
+		FEAR_GLOW = builder.comment("是否使注视目标发光")
+				.translation("config.summy_reliquary.option.occult_eye.fear_glow")
+				.define("fear_glow", true);
+		FEAR_GLOW_AFFECTS_PLAYERS = builder.comment("注视时是否使玩家发光")
+				.translation("config.summy_reliquary.option.occult_eye.fear_glow_affects_players")
+				.define("fear_glow_affects_players", true);
 		FEAR_FREEZE_WITH_ABADDON = builder
 				.comment("同时佩戴亚巴顿时，恐惧是否使目标无法移动")
 				.translation("config.summy_reliquary.option.occult_eye.fear_freeze_with_abaddon")
@@ -1453,13 +1427,13 @@ public final class ReliquaryConfig {
 		BETRAYAL_RADIUS = builder.comment("以佩戴者为中心的作用半径（格）")
 				.translation("config.summy_reliquary.option.betrayal.betrayal_radius")
 				.defineInRange("betrayal_radius", 8, 1, 64);
+		BETRAYAL_MIN_ENEMIES = builder.comment("触发所需的最少敌对生物数")
+				.translation("config.summy_reliquary.option.betrayal.betrayal_min_enemies")
+				.defineInRange("betrayal_min_enemies", 2, 2, 64);
 		BETRAYAL_CHANCE_PER_TICK = builder
 				.comment("每只敌对生物每游戏刻的触发概率（%）")
 				.translation("config.summy_reliquary.option.betrayal.betrayal_chance_per_tick")
 				.defineInRange("betrayal_chance_per_tick", 0.5D, 0.0D, 100.0D);
-		BETRAYAL_MIN_ENEMIES = builder.comment("触发所需的最少敌对生物数")
-				.translation("config.summy_reliquary.option.betrayal.betrayal_min_enemies")
-				.defineInRange("betrayal_min_enemies", 2, 2, 64);
 		BETRAYAL_TAUNT_SECONDS = builder.comment("效果最长持续时间（秒）")
 				.translation("config.summy_reliquary.option.betrayal.betrayal_taunt_seconds")
 				.defineInRange("betrayal_taunt_seconds", 18, 1, 600);
@@ -1546,40 +1520,21 @@ public final class ReliquaryConfig {
 				.define("hellfire_max_level_halves_resistance_with_abaddon", true);
 		builder.pop();
 
-		builder.translation("config.summy_reliquary.group.demon_path.abaddon")
-				.comment("亚巴顿是恶魔路线的启示之座饰品，可强化恶魔之焰并开启恶魔形态。").push("abaddon");
-		ENABLE_ABADDON = builder.comment("是否启用亚巴顿")
-				.translation("config.summy_reliquary.option.abaddon.enable_abaddon")
-				.define("enable_abaddon", true);
-		ABADDON_BEAM_CHARGE_SECONDS = builder
-				.comment("佩戴亚巴顿时恶魔之焰的蓄力时间（秒）")
-				.translation("config.summy_reliquary.option.abaddon.beam_charge_seconds")
-				.defineInRange("beam_charge_seconds", 1.0D, 0.1D, 60.0D);
-		ABADDON_BEAM_DAMAGE_PER_TICK = builder
-				.comment("佩戴亚巴顿时恶魔之焰每次结算的伤害（点）")
-				.translation("config.summy_reliquary.option.abaddon.beam_damage_per_tick")
-				.defineInRange("beam_damage_per_tick", 9, 0, 100000);
-		ABADDON_BEAM_LENGTH = builder.comment("佩戴亚巴顿时恶魔之焰的长度（格）")
-				.translation("config.summy_reliquary.option.abaddon.beam_length")
-				.defineInRange("beam_length", 32, 1, 256);
-		ABADDON_BEAM_RADIUS = builder.comment("佩戴亚巴顿时恶魔之焰的半径（格）")
-				.translation("config.summy_reliquary.option.abaddon.beam_radius")
-				.defineInRange("beam_radius", 3, 0, 32);
-		ABADDON_REVIVE_COOLDOWN_SECONDS = builder
-				.comment("恶魔形态的冷却时间（秒，主动和免死共用）")
-				.translation("config.summy_reliquary.option.abaddon.revive_cooldown_seconds")
-				.defineInRange("revive_cooldown_seconds", 1200, 0, 86400);
-		ABADDON_REVIVE_INVULNERABLE_SECONDS = builder
-				.comment("恶魔形态的无敌和光环持续时间（秒）")
-				.translation("config.summy_reliquary.option.abaddon.revive_invulnerable_seconds")
-				.defineInRange("revive_invulnerable_seconds", 8, 0, 600);
-		ABADDON_AURA_RADIUS = builder.comment("恶魔光环半径（格）")
-				.translation("config.summy_reliquary.option.abaddon.aura_radius")
-				.defineInRange("aura_radius", 5.0D, 0.0D, 128.0D);
-		ABADDON_AURA_DAMAGE_PER_TICK = builder
-				.comment("恶魔光环每游戏刻造成的伤害（点）")
-				.translation("config.summy_reliquary.option.abaddon.aura_damage_per_tick")
-				.defineInRange("aura_damage_per_tick", 6, 0, 100000);
+		builder.translation("config.summy_reliquary.group.demon_path.vengeful_spirit").push("vengeful_spirit");
+		VENGEFUL_HELLFIRE_DAMAGE = builder.comment("复仇之魂每秒造成的狱火伤害（点）")
+				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_damage")
+				.defineInRange("vengeful_hellfire_damage", 6.0D, 0.0D, 100000.0D);
+		VENGEFUL_HELLFIRE_RADIUS = builder.comment("复仇之魂的狱火范围（格）")
+				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius")
+				.defineInRange("vengeful_hellfire_radius", 3, 1, 32);
+		VENGEFUL_HELLFIRE_RADIUS_BRIMSTONE = builder
+				.comment("复仇之魂与硫磺火同戴时的狱火范围（格）")
+				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius_brimstone")
+				.defineInRange("vengeful_hellfire_radius_brimstone", 4, 1, 32);
+		VENGEFUL_HELLFIRE_RADIUS_ABADDON = builder
+				.comment("复仇之魂与亚巴顿同戴时的狱火范围（格）")
+				.translation("config.summy_reliquary.option.demon_pact.vengeful_hellfire_radius_abaddon")
+				.defineInRange("vengeful_hellfire_radius_abaddon", 5, 1, 64);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.pentagram")
@@ -1600,15 +1555,6 @@ public final class ReliquaryConfig {
 		ENABLE_DEVIL_CROWN = builder.comment("是否启用恶魔王冠")
 				.translation("config.summy_reliquary.option.devil_crown.enable_devil_crown")
 				.define("enable_devil_crown", true);
-		DEVIL_CROWN_MOVEMENT_PERCENT = builder.comment("移动速度加成（%）")
-				.translation("config.summy_reliquary.option.devil_crown.movement_percent")
-				.defineInRange("movement_percent", 20, 0, 1000);
-		DEVIL_CROWN_ATTACK_SPEED = builder.comment("攻击速度加成（次/秒）")
-				.translation("config.summy_reliquary.option.devil_crown.attack_speed")
-				.defineInRange("attack_speed", 0.4D, 0.0D, 64.0D);
-		DEVIL_CROWN_MELEE_DAMAGE = builder.comment("近战伤害加成（点）")
-				.translation("config.summy_reliquary.option.devil_crown.melee_damage")
-				.defineInRange("melee_damage", 6.0D, 0.0D, 1024.0D);
 		DEVIL_CROWN_MAX_HEALTH = builder.comment("生命上限加成（点，负数降低）")
 				.translation("config.summy_reliquary.option.devil_crown.max_health")
 				.defineInRange("max_health", -4.0D, -1024.0D, 1024.0D);
@@ -1618,6 +1564,15 @@ public final class ReliquaryConfig {
 		DEVIL_CROWN_ARMOR_TOUGHNESS = builder.comment("盔甲韧性加成（点，负数降低）")
 				.translation("config.summy_reliquary.option.devil_crown.armor_toughness")
 				.defineInRange("armor_toughness", -4.0D, -1024.0D, 1024.0D);
+		DEVIL_CROWN_MELEE_DAMAGE = builder.comment("近战伤害加成（点）")
+				.translation("config.summy_reliquary.option.devil_crown.melee_damage")
+				.defineInRange("melee_damage", 6.0D, 0.0D, 1024.0D);
+		DEVIL_CROWN_ATTACK_SPEED = builder.comment("攻击速度加成（次/秒）")
+				.translation("config.summy_reliquary.option.devil_crown.attack_speed")
+				.defineInRange("attack_speed", 0.4D, 0.0D, 64.0D);
+		DEVIL_CROWN_MOVEMENT_PERCENT = builder.comment("移动速度加成（%）")
+				.translation("config.summy_reliquary.option.devil_crown.movement_percent")
+				.defineInRange("movement_percent", 20, 0, 1000);
 		DEVIL_CROWN_DAMAGE_PER_DECILE_PERCENT = builder
 				.comment("达到 666 邪恶度后，每损失 10% 生命的增伤（%）")
 				.translation("config.summy_reliquary.option.devil_crown.damage_per_lost_decile_percent")
@@ -1625,6 +1580,42 @@ public final class ReliquaryConfig {
 		DEVIL_CROWN_DAMAGE_CAP_PERCENT = builder.comment("失血增伤上限（%）")
 				.translation("config.summy_reliquary.option.devil_crown.damage_bonus_cap_percent")
 				.defineInRange("damage_bonus_cap_percent", 15.0D, 0.0D, 10000.0D);
+		builder.pop();
+
+		builder.translation("config.summy_reliquary.group.demon_path.abaddon")
+				.comment("亚巴顿是恶魔路线的启示之座饰品，可强化恶魔之焰并开启恶魔形态。").push("abaddon");
+		ENABLE_ABADDON = builder.comment("是否启用亚巴顿")
+				.translation("config.summy_reliquary.option.abaddon.enable_abaddon")
+				.define("enable_abaddon", true);
+		ABADDON_REVIVE_INVULNERABLE_SECONDS = builder
+				.comment("恶魔形态的无敌和光环持续时间（秒）")
+				.translation("config.summy_reliquary.option.abaddon.revive_invulnerable_seconds")
+				.defineInRange("revive_invulnerable_seconds", 8, 0, 600);
+		ABADDON_REVIVE_COOLDOWN_SECONDS = builder
+				.comment("恶魔形态的冷却时间（秒，主动和免死共用）")
+				.translation("config.summy_reliquary.option.abaddon.revive_cooldown_seconds")
+				.defineInRange("revive_cooldown_seconds", 1200, 0, 86400);
+		ABADDON_AURA_RADIUS = builder.comment("恶魔光环半径（格）")
+				.translation("config.summy_reliquary.option.abaddon.aura_radius")
+				.defineInRange("aura_radius", 5.0D, 0.0D, 128.0D);
+		ABADDON_AURA_DAMAGE_PER_TICK = builder
+				.comment("恶魔光环每游戏刻造成的伤害（点）")
+				.translation("config.summy_reliquary.option.abaddon.aura_damage_per_tick")
+				.defineInRange("aura_damage_per_tick", 6, 0, 100000);
+		ABADDON_BEAM_CHARGE_SECONDS = builder
+				.comment("佩戴亚巴顿时恶魔之焰的蓄力时间（秒）")
+				.translation("config.summy_reliquary.option.abaddon.beam_charge_seconds")
+				.defineInRange("beam_charge_seconds", 1.0D, 0.1D, 60.0D);
+		ABADDON_BEAM_LENGTH = builder.comment("佩戴亚巴顿时恶魔之焰的长度（格）")
+				.translation("config.summy_reliquary.option.abaddon.beam_length")
+				.defineInRange("beam_length", 32, 1, 256);
+		ABADDON_BEAM_RADIUS = builder.comment("佩戴亚巴顿时恶魔之焰的半径（格）")
+				.translation("config.summy_reliquary.option.abaddon.beam_radius")
+				.defineInRange("beam_radius", 3, 0, 32);
+		ABADDON_BEAM_DAMAGE_PER_TICK = builder
+				.comment("佩戴亚巴顿时恶魔之焰每次结算的伤害（点）")
+				.translation("config.summy_reliquary.option.abaddon.beam_damage_per_tick")
+				.defineInRange("beam_damage_per_tick", 9, 0, 100000);
 		builder.pop();
 		builder.pop();
 
@@ -1661,15 +1652,15 @@ public final class ReliquaryConfig {
 		BOSS_WEIGHT_DEFAULT = builder.comment("未单独指定时，击杀首领获得的分数")
 				.translation("config.summy_reliquary.option.life_death.boss_weight_default")
 				.defineInRange("boss_weight_default", 10, 1, 100000);
-		LIFE_DEATH_COOLDOWN_SECONDS = builder.comment("复活后的冷却时间（秒）")
-				.translation("config.summy_reliquary.option.life_death.cooldown_seconds")
-				.defineInRange("cooldown_seconds", 30, 0, 3600);
 		LIFE_DEATH_KILL_WEIGHTS = builder
 				.comment("各生物的击杀分数，格式为 模组ID:实体ID=分数")
 				.translation("config.summy_reliquary.option.life_death.kill_weights")
 				.defineListAllowEmpty("kill_weights",
 						List.of("minecraft:piglin_brute=3", "minecraft:warden=5", "minecraft:wither=10"),
 						value -> value instanceof String);
+		LIFE_DEATH_COOLDOWN_SECONDS = builder.comment("复活后的冷却时间（秒）")
+				.translation("config.summy_reliquary.option.life_death.cooldown_seconds")
+				.defineInRange("cooldown_seconds", 30, 0, 3600);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.covenants.divine_intervention")
@@ -1677,9 +1668,6 @@ public final class ReliquaryConfig {
 		ENABLE_DIVINE_INTERVENTION = builder.comment("是否启用神圣干预")
 				.translation("config.summy_reliquary.option.divine_intervention.enable_divine_intervention")
 				.define("enable_divine_intervention", true);
-		DIVINE_INTERVENTION_REFLECT_PERCENT = builder.comment("反伤比例（减伤后、吸收前伤害的 %）")
-				.translation("config.summy_reliquary.option.divine_intervention.reflect_percent")
-				.defineInRange("reflect_percent", 50.0D, 0.0D, 1000.0D);
 		DIVINE_INTERVENTION_BARRIER_DISTANCE = builder.comment("屏障在视线前方的生成距离（格）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_distance")
 				.defineInRange("barrier_distance", 1.0D, 0.0D, 16.0D);
@@ -1692,12 +1680,15 @@ public final class ReliquaryConfig {
 		DIVINE_INTERVENTION_BARRIER_SECONDS = builder.comment("屏障持续时间（秒）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_seconds")
 				.defineInRange("barrier_seconds", 15, 1, 600);
-		DIVINE_INTERVENTION_EDGE_PARTICLES = builder.comment("屏障每游戏刻生成的边缘粒子数")
-				.translation("config.summy_reliquary.option.divine_intervention.barrier_edge_particles_per_tick")
-				.defineInRange("barrier_edge_particles_per_tick", 24, 0, 128);
+		DIVINE_INTERVENTION_REFLECT_PERCENT = builder.comment("反伤比例（减伤后、吸收前伤害的 %）")
+				.translation("config.summy_reliquary.option.divine_intervention.reflect_percent")
+				.defineInRange("reflect_percent", 50.0D, 0.0D, 1000.0D);
 		DIVINE_INTERVENTION_PROJECTILE_PERCENT = builder.comment("玩家投射物穿过屏障后的增伤（%）")
 				.translation("config.summy_reliquary.option.divine_intervention.player_projectile_damage_percent")
 				.defineInRange("player_projectile_damage_percent", 30.0D, 0.0D, 1000.0D);
+		DIVINE_INTERVENTION_EDGE_PARTICLES = builder.comment("屏障每游戏刻生成的边缘粒子数")
+				.translation("config.summy_reliquary.option.divine_intervention.barrier_edge_particles_per_tick")
+				.defineInRange("barrier_edge_particles_per_tick", 24, 0, 128);
 		DIVINE_INTERVENTION_COOLDOWN_SECONDS = builder.comment("主动技能冷却时间（秒）")
 				.translation("config.summy_reliquary.option.divine_intervention.cooldown_seconds")
 				.defineInRange("cooldown_seconds", 60, 0, 3600);
@@ -1782,15 +1773,6 @@ public final class ReliquaryConfig {
 		HEX_SEAL_PROC_SECONDS = builder.comment("攻击施加的诅咒持续时间（秒）")
 				.translation("config.summy_reliquary.option.hex_seal.proc_seconds")
 				.defineInRange("proc_seconds", 12, 1, 600);
-		HEX_SEAL_CAST_ANGLE = builder.comment("主动诅咒的扇形夹角（度）")
-				.translation("config.summy_reliquary.option.hex_seal.cast_angle_degrees")
-				.defineInRange("cast_angle_degrees", 90.0D, 1.0D, 360.0D);
-		HEX_SEAL_CAST_RANGE = builder.comment("主动诅咒的距离（格）")
-				.translation("config.summy_reliquary.option.hex_seal.cast_range")
-				.defineInRange("cast_range", 12.0D, 1.0D, 128.0D);
-		HEX_SEAL_CAST_SECONDS = builder.comment("主动技能施加的诅咒持续时间（秒）")
-				.translation("config.summy_reliquary.option.hex_seal.cast_seconds")
-				.defineInRange("cast_seconds", 30, 1, 600);
 		HEX_SEAL_DAMAGE_TAKEN_PERCENT = builder.comment("受诅咒目标的受伤增幅（%）")
 				.translation("config.summy_reliquary.option.hex_seal.damage_taken_percent")
 				.defineInRange("damage_taken_percent", 50.0D, 0.0D, 10000.0D);
@@ -1803,6 +1785,15 @@ public final class ReliquaryConfig {
 		HEX_SEAL_PLAYERS_RECEIVE_TRANSFER_DAMAGE = builder.comment("受诅咒的玩家是否承受转移伤害")
 				.translation("config.summy_reliquary.option.hex_seal.players_receive_transfer_damage")
 				.define("players_receive_transfer_damage", false);
+		HEX_SEAL_CAST_ANGLE = builder.comment("主动诅咒的扇形夹角（度）")
+				.translation("config.summy_reliquary.option.hex_seal.cast_angle_degrees")
+				.defineInRange("cast_angle_degrees", 90.0D, 1.0D, 360.0D);
+		HEX_SEAL_CAST_RANGE = builder.comment("主动诅咒的距离（格）")
+				.translation("config.summy_reliquary.option.hex_seal.cast_range")
+				.defineInRange("cast_range", 12.0D, 1.0D, 128.0D);
+		HEX_SEAL_CAST_SECONDS = builder.comment("主动技能施加的诅咒持续时间（秒）")
+				.translation("config.summy_reliquary.option.hex_seal.cast_seconds")
+				.defineInRange("cast_seconds", 30, 1, 600);
 		HEX_SEAL_SPREAD_RADIUS = builder.comment("受诅咒目标死亡时的诅咒传播半径（格）")
 				.translation("config.summy_reliquary.option.hex_seal.spread_radius")
 				.defineInRange("spread_radius", 6.0D, 0.5D, 64.0D);
@@ -1813,45 +1804,6 @@ public final class ReliquaryConfig {
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons").push("weapons");
-
-		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.dark_arts").push("dark_arts");
-		ENABLE_SHADOW_DASH = builder.comment("是否启用遁入暗影")
-				.translation("config.summy_reliquary.option.shadow_dash.enable_shadow_dash")
-				.define("enable_shadow_dash", true);
-		SHADOW_DARK_ARTS_DURATION_TICKS = builder.comment("暗仪刺刀标记目标的持续时间（游戏刻）")
-				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_duration_ticks")
-				.defineInRange("dark_arts_duration_ticks", 40, 1, 200);
-		SHADOW_DARK_ARTS_MULTIPLIER = builder.comment("暗仪刺刀的基础斩击伤害倍率")
-				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_slash_multiplier")
-				.defineInRange("dark_arts_slash_multiplier", 2.0D, 0.0D, 100.0D);
-		SHADOW_CONTACT_RADIUS = builder.comment("贴近目标时的标记范围（格）")
-				.translation("config.summy_reliquary.option.shadow_dash.contact_radius")
-				.defineInRange("contact_radius", 2.0D, 0.5D, 16.0D);
-		SHADOW_HEAVY_RADIUS = builder.comment("终斩半径（格）")
-				.translation("config.summy_reliquary.option.shadow_dash.heavy_slash_radius")
-				.defineInRange("heavy_slash_radius", 3.0D, 0.5D, 16.0D);
-		SHADOW_MOVEMENT_PERCENT = builder.comment("遁入暗影期间的移动速度加成（%）")
-				.translation("config.summy_reliquary.option.shadow_dash.movement_percent")
-				.defineInRange("movement_percent", 100, 0, 1000);
-		SHADOW_COOLDOWN_TICKS = builder.comment("无敌结束后的技能冷却时间（游戏刻）")
-				.translation("config.summy_reliquary.option.shadow_dash.cooldown_ticks")
-				.defineInRange("cooldown_ticks", 120, 0, 24000);
-		SHADOW_RESOLVE_INTERVAL_TICKS = builder.comment("逐个斩击标记目标的间隔（游戏刻）")
-				.translation("config.summy_reliquary.option.shadow_dash.resolve_interval_ticks")
-				.defineInRange("resolve_interval_ticks", 2, 1, 40);
-		SHADOW_ABADDON_DURATION_TICKS = builder
-				.comment("佩戴亚巴顿时的暗影持续时间加成（游戏刻）")
-				.translation("config.summy_reliquary.option.shadow_dash.abaddon_duration_bonus_ticks")
-				.defineInRange("abaddon_duration_bonus_ticks", 20, 0, 600);
-		SHADOW_ABADDON_CONTACT_RADIUS = builder
-				.comment("佩戴亚巴顿时的接触标记半径加成（格）")
-				.translation("config.summy_reliquary.option.shadow_dash.abaddon_contact_radius_bonus")
-				.defineInRange("abaddon_contact_radius_bonus", 1.0D, 0.0D, 16.0D);
-		SHADOW_ABADDON_HEAVY_RADIUS = builder
-				.comment("佩戴亚巴顿时增加的终斩半径（格）")
-				.translation("config.summy_reliquary.option.shadow_dash.abaddon_heavy_radius_bonus")
-				.defineInRange("abaddon_heavy_radius_bonus", 2.0D, 0.0D, 16.0D);
-		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.sacrificial_dagger").push("sacrificial_dagger");
 		ENABLE_SACRIFICE = builder.comment("是否启用献祭")
@@ -1875,6 +1827,45 @@ public final class ReliquaryConfig {
 				.defineInRange("cooldown_seconds", 8, 0, 86400);
 		builder.pop();
 
+		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.dark_arts").push("dark_arts");
+		ENABLE_SHADOW_DASH = builder.comment("是否启用遁入暗影")
+				.translation("config.summy_reliquary.option.shadow_dash.enable_shadow_dash")
+				.define("enable_shadow_dash", true);
+		SHADOW_DARK_ARTS_DURATION_TICKS = builder.comment("暗仪刺刀标记目标的持续时间（游戏刻）")
+				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_duration_ticks")
+				.defineInRange("dark_arts_duration_ticks", 40, 1, 200);
+		SHADOW_MOVEMENT_PERCENT = builder.comment("遁入暗影期间的移动速度加成（%）")
+				.translation("config.summy_reliquary.option.shadow_dash.movement_percent")
+				.defineInRange("movement_percent", 100, 0, 1000);
+		SHADOW_CONTACT_RADIUS = builder.comment("贴近目标时的标记范围（格）")
+				.translation("config.summy_reliquary.option.shadow_dash.contact_radius")
+				.defineInRange("contact_radius", 2.0D, 0.5D, 16.0D);
+		SHADOW_DARK_ARTS_MULTIPLIER = builder.comment("暗仪刺刀的基础斩击伤害倍率")
+				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_slash_multiplier")
+				.defineInRange("dark_arts_slash_multiplier", 2.0D, 0.0D, 100.0D);
+		SHADOW_HEAVY_RADIUS = builder.comment("终斩半径（格）")
+				.translation("config.summy_reliquary.option.shadow_dash.heavy_slash_radius")
+				.defineInRange("heavy_slash_radius", 3.0D, 0.5D, 16.0D);
+		SHADOW_RESOLVE_INTERVAL_TICKS = builder.comment("逐个斩击标记目标的间隔（游戏刻）")
+				.translation("config.summy_reliquary.option.shadow_dash.resolve_interval_ticks")
+				.defineInRange("resolve_interval_ticks", 2, 1, 40);
+		SHADOW_ABADDON_DURATION_TICKS = builder
+				.comment("佩戴亚巴顿时的暗影持续时间加成（游戏刻）")
+				.translation("config.summy_reliquary.option.shadow_dash.abaddon_duration_bonus_ticks")
+				.defineInRange("abaddon_duration_bonus_ticks", 20, 0, 600);
+		SHADOW_ABADDON_CONTACT_RADIUS = builder
+				.comment("佩戴亚巴顿时的接触标记半径加成（格）")
+				.translation("config.summy_reliquary.option.shadow_dash.abaddon_contact_radius_bonus")
+				.defineInRange("abaddon_contact_radius_bonus", 1.0D, 0.0D, 16.0D);
+		SHADOW_ABADDON_HEAVY_RADIUS = builder
+				.comment("佩戴亚巴顿时增加的终斩半径（格）")
+				.translation("config.summy_reliquary.option.shadow_dash.abaddon_heavy_radius_bonus")
+				.defineInRange("abaddon_heavy_radius_bonus", 2.0D, 0.0D, 16.0D);
+		SHADOW_COOLDOWN_TICKS = builder.comment("无敌结束后的技能冷却时间（游戏刻）")
+				.translation("config.summy_reliquary.option.shadow_dash.cooldown_ticks")
+				.defineInRange("cooldown_ticks", 120, 0, 24000);
+		builder.pop();
+
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.seraph_spear")
 				.comment("设置炽天使之枪的固定投掷爆发。概率圣光在天使路线的圣光页调整。").push("seraph_spear");
 		HOLY_LIGHT_BURST_DAMAGE = builder
@@ -1885,14 +1876,14 @@ public final class ReliquaryConfig {
 				.comment("炽天使之枪投掷爆发半径（格）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_burst_radius")
 				.defineInRange("holy_light_burst_radius", 4, 0, 64);
-		HOLY_LIGHT_BURST_RADIUS_GODHEAD = builder
-				.comment("佩戴神性时的投掷爆发半径加成（格）")
-				.translation("config.summy_reliquary.option.holy_light.holy_light_burst_radius_godhead")
-				.defineInRange("holy_light_burst_radius_godhead", 1, 0, 32);
 		HOLY_LIGHT_BURST_DAMAGE_GODHEAD = builder
 				.comment("佩戴神性时的投掷爆发伤害加成（点）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_burst_damage_godhead")
 				.defineInRange("holy_light_burst_damage_godhead", 2, 0, 10000);
+		HOLY_LIGHT_BURST_RADIUS_GODHEAD = builder
+				.comment("佩戴神性时的投掷爆发半径加成（格）")
+				.translation("config.summy_reliquary.option.holy_light.holy_light_burst_radius_godhead")
+				.defineInRange("holy_light_burst_radius_godhead", 1, 0, 32);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.golden_razor")
@@ -1903,9 +1894,6 @@ public final class ReliquaryConfig {
 		RAZOR_DAMAGE = builder.comment("刀片命中的基础伤害（点）")
 				.translation("config.summy_reliquary.option.golden_razor.razor_damage")
 				.defineInRange("razor_damage", 5.0D, 0.0D, 10000.0D);
-		RAZOR_COOLDOWN_TICKS = builder.comment("两次投掷之间的冷却时间（游戏刻）")
-				.translation("config.summy_reliquary.option.golden_razor.razor_cooldown_ticks")
-				.defineInRange("razor_cooldown_ticks", 10, 0, 24000);
 		RAZOR_VELOCITY = builder.comment("刀片的投掷初速（格/游戏刻）")
 				.translation("config.summy_reliquary.option.golden_razor.razor_velocity")
 				.defineInRange("razor_velocity", 1.8D, 0.1D, 20.0D);
@@ -1918,6 +1906,9 @@ public final class ReliquaryConfig {
 		RAZOR_STUCK_TICKS = builder.comment("刀片插入方块后的停留时间（游戏刻）")
 				.translation("config.summy_reliquary.option.golden_razor.razor_stuck_ticks")
 				.defineInRange("razor_stuck_ticks", 100, 20, 12000);
+		RAZOR_COOLDOWN_TICKS = builder.comment("两次投掷之间的冷却时间（游戏刻）")
+				.translation("config.summy_reliquary.option.golden_razor.razor_cooldown_ticks")
+				.defineInRange("razor_cooldown_ticks", 10, 0, 24000);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.recovery").push("recovery");
@@ -1927,17 +1918,6 @@ public final class ReliquaryConfig {
 				.defineInRange("recovery_missing_seconds", 300, 1, 86400);
 		builder.pop();
 
-		builder.translation("config.summy_reliquary.group.covenants_and_weapons.weapons.legacy")
-				.comment("保留旧版献祭匕首的遁入暗影配置。").push("legacy");
-		SHADOW_SACRIFICIAL_DURATION_TICKS = builder
-				.comment("旧版献祭匕首的暗影持续时间（游戏刻，仅保留旧配置兼容）")
-				.translation("config.summy_reliquary.option.shadow_dash.sacrificial_duration_ticks")
-				.defineInRange("sacrificial_duration_ticks", 20, 1, 200);
-		SHADOW_SACRIFICIAL_MULTIPLIER = builder
-				.comment("旧版献祭匕首的斩击倍率（仅保留旧配置兼容）")
-				.translation("config.summy_reliquary.option.shadow_dash.sacrificial_slash_multiplier")
-				.defineInRange("sacrificial_slash_multiplier", 1.0D, 0.0D, 100.0D);
-		builder.pop();
 		builder.pop();
 		builder.pop();
 
@@ -3249,17 +3229,13 @@ public final class ReliquaryConfig {
 	}
 
 	/** 遁入暗影：技能判定时长（tick）= 加速时长 */
-	public static int shadowDashDurationTicks(boolean darkArts) {
-		return darkArts
-				? intOr(SHADOW_DARK_ARTS_DURATION_TICKS, 40)
-				: intOr(SHADOW_SACRIFICIAL_DURATION_TICKS, 20);
+	public static int shadowDashDurationTicks() {
+		return intOr(SHADOW_DARK_ARTS_DURATION_TICKS, 40);
 	}
 
 	/** 遁入暗影：基础斩击倍率 */
-	public static double shadowDashMultiplier(boolean darkArts) {
-		return darkArts
-				? doubleOr(SHADOW_DARK_ARTS_MULTIPLIER, 2.0D)
-				: doubleOr(SHADOW_SACRIFICIAL_MULTIPLIER, 1.0D);
+	public static double shadowDashMultiplier() {
+		return doubleOr(SHADOW_DARK_ARTS_MULTIPLIER, 2.0D);
 	}
 
 	/** 遁入暗影：接触判定半径（格） */
@@ -3578,11 +3554,9 @@ public final class ReliquaryConfig {
 		return doubleOr(FEAR_DAMAGE_MULTIPLIER, 1.3D);
 	}
 
-	/**
-	 * 恐惧是否附带「黑暗」（1.6.6：新键 {@code fear_darkness}；旧键 {@code fear_blindness} 显式关闭时仍然尊重）。
-	 */
+	/** 恐惧是否附带黑暗。 */
 	public static boolean fearDarkness() {
-		return boolOr(FEAR_DARKNESS, true) && boolOr(FEAR_BLINDNESS_LEGACY, true);
+		return boolOr(FEAR_DARKNESS, true);
 	}
 
 	public static int fearMiningFatigueAmplifier() {

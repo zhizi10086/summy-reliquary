@@ -87,8 +87,8 @@ public final class Synergies {
 	 *
 	 * <p>玩法的"加速时长＝判定时长"口径不变，所以这一项同时影响无敌与加速的持续时间。
 	 */
-	public static int shadowDashDurationTicks(LivingEntity wearer, boolean darkArts) {
-		int base = ReliquaryConfig.shadowDashDurationTicks(darkArts);
+	public static int shadowDashDurationTicks(LivingEntity wearer) {
+		int base = ReliquaryConfig.shadowDashDurationTicks();
 		return Abaddon.wears(wearer) ? base + ReliquaryConfig.shadowDashAbaddonDurationTicks() : base;
 	}
 

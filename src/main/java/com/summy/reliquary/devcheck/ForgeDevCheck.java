@@ -793,7 +793,7 @@ public final class ForgeDevCheck {
 		var second = spawnTestZombie(player, 8.0D);
 		var source = player.damageSources().playerAttack(player);
 		first.hurt(source, 4.0F);
-		boolean started = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, true);
+		boolean started = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
 		second.hurt(source, 4.0F);
 		float normal = first.getMaxHealth() - first.getHealth();
 		float boosted = second.getMaxHealth() - second.getHealth();
@@ -818,7 +818,7 @@ public final class ForgeDevCheck {
 		anchor.setTarget(player);
 		equip(player, ReliquarySlots.BACK, SummyReliquary.CEREMONIAL_ROBES.get());
 		com.summy.reliquary.effect.DemonShadow.refresh(player);
-		boolean hidden = shadow.summyReliquary$hidden() && !player.isInvisible();
+		boolean hidden = DemonShadow.hidden(player) && !player.isInvisible();
 		boolean cleared = anchor.getTarget() == null;
 		anchor.setTarget(player);
 		boolean cannotRetarget = anchor.getTarget() == null;
@@ -828,23 +828,23 @@ public final class ForgeDevCheck {
 		float health = anchor.getHealth();
 		anchor.hurt(source, 4.0F);
 		boolean absorption = anchor.getHealth() == health && anchor.getAbsorptionAmount() < 12.0F
-				&& !shadow.summyReliquary$hidden() && shadow.summyReliquary$retreatTarget() == anchor.getId();
+				&& !DemonShadow.hidden(player) && shadow.summyReliquary$retreatTarget() == anchor.getId();
 		player.setPos(origin.x - 12.0D, origin.y, origin.z);
 		for (int i = 0; i < 39; i++) {
 			com.summy.reliquary.effect.DemonShadow.tick(player);
 		}
-		boolean cooldown = !shadow.summyReliquary$hidden();
+		boolean cooldown = !DemonShadow.hidden(player);
 		player.setPos(origin.x, origin.y, origin.z);
 		com.summy.reliquary.effect.DemonShadow.tick(player);
-		boolean returnedInside = !shadow.summyReliquary$hidden();
+		boolean returnedInside = !DemonShadow.hidden(player);
 		unequip(player, ReliquarySlots.BACK);
 		com.summy.reliquary.effect.DemonShadow.refresh(player);
 		equip(player, ReliquarySlots.BACK, SummyReliquary.CEREMONIAL_ROBES.get());
 		com.summy.reliquary.effect.DemonShadow.refresh(player);
-		boolean reequipped = !shadow.summyReliquary$hidden();
+		boolean reequipped = !DemonShadow.hidden(player);
 		anchor.discard();
 		com.summy.reliquary.effect.DemonShadow.refresh(player);
-		boolean removed = shadow.summyReliquary$hidden() && shadow.summyReliquary$retreatTarget() == -1;
+		boolean removed = DemonShadow.hidden(player) && shadow.summyReliquary$retreatTarget() == -1;
 		require("demon-shadow-robe-retreat", hidden && cleared && cannotRetarget && absorption && cooldown
 				&& returnedInside && reequipped && removed);
 		log("demon-shadow-robe-retreat: light=" + level.getMaxLocalRawBrightness(player.blockPosition())
@@ -867,7 +867,7 @@ public final class ForgeDevCheck {
 		first.setHealth(first.getMaxHealth());
 		first.invulnerableTime = 20;
 		boolean blocked = !first.hurt(arrowSource, 4.0F) && first.getHealth() == first.getMaxHealth();
-		boolean arrowReveal = !shadow.summyReliquary$hidden() && shadow.summyReliquary$retreatTarget() == first.getId();
+		boolean arrowReveal = !DemonShadow.hidden(player) && shadow.summyReliquary$retreatTarget() == first.getId();
 		second.hurt(arrowSource, 4.0F);
 		boolean nextUnboosted = Math.abs(second.getMaxHealth() - second.getHealth() - 3.936F) < 0.1F;
 		require("demon-shadow-arrow-iframe", blocked && arrowReveal && nextUnboosted);
@@ -888,8 +888,8 @@ public final class ForgeDevCheck {
 		mark.setHealth(200.0F);
 		mark.hurt(player.damageSources().magic(), 100.0F);
 		mark.setHealth(200.0F);
-		var dash = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, true);
-		int duration = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player, true);
+		var dash = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
+		int duration = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player);
 		for (int i = 0; i < duration; i++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(player.getServer());
 		}
@@ -897,11 +897,11 @@ public final class ForgeDevCheck {
 		mark.invulnerableTime = 20;
 		com.summy.reliquary.effect.ShadowDash.tickServer(player.getServer());
 		boolean ordinaryBlocked = mark.getHealth() == 200.0F;
-		boolean stayedHidden = shadow.summyReliquary$hidden();
+		boolean stayedHidden = DemonShadow.hidden(player);
 		for (int i = 0; i < 20 && com.summy.reliquary.effect.ShadowDash.isActive(player); i++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(player.getServer());
 		}
-		boolean finisher = mark.getHealth() < 200.0F && !shadow.summyReliquary$hidden()
+		boolean finisher = mark.getHealth() < 200.0F && !DemonShadow.hidden(player)
 				&& shadow.summyReliquary$retreatTarget() == mark.getId();
 		require("demon-shadow-finisher-iframe", dash && marks == 1 && ordinaryBlocked && stayedHidden && finisher);
 		log("demon-shadow-finisher-iframe: started=" + dash + ", marks=" + marks + ", blocked=" + ordinaryBlocked
@@ -912,14 +912,14 @@ public final class ForgeDevCheck {
 			com.summy.reliquary.effect.DemonShadow.tick(player);
 		}
 		player.getCooldowns().removeCooldown(dagger.getItem());
-		boolean emptyStarted = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, true);
+		boolean emptyStarted = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
 		Zombie unmarked = spawnTestZombie(player, 2.6D, 0.0D);
 		float unmarkedHealth = unmarked.getHealth();
 		for (int i = 0; i < duration + 1; i++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(player.getServer());
 		}
 		boolean emptyStayedHidden = emptyStarted && unmarked.getHealth() == unmarkedHealth
-				&& shadow.summyReliquary$hidden() && shadow.summyReliquary$retreatTarget() == -1;
+				&& DemonShadow.hidden(player) && shadow.summyReliquary$retreatTarget() == -1;
 		require("demon-shadow-empty-slash", emptyStayedHidden);
 		log("demon-shadow-empty-slash: hidden=" + emptyStayedHidden);
 		unmarked.discard();
@@ -929,29 +929,29 @@ public final class ForgeDevCheck {
 		Zombie last = spawnTestZombie(player, 1.0D, 0.0D);
 		last.hurt(player.damageSources().magic(), 12.0F);
 		last.setHealth(last.getMaxHealth());
-		boolean terminalStarted = ShadowDash.tryStart(player, dagger, true);
+		boolean terminalStarted = ShadowDash.tryStart(player, dagger);
 		for (int i = 0; i < duration; i++) {
 			ShadowDash.tickServer(player.getServer());
 		}
 		ShadowDash.tickServer(player.getServer());
-		boolean terminalOrdinaryBlocked = last.getHealth() == last.getMaxHealth() && shadow.summyReliquary$hidden();
+		boolean terminalOrdinaryBlocked = last.getHealth() == last.getMaxHealth() && DemonShadow.hidden(player);
 		for (int i = 0; i < 20 && ShadowDash.isActive(player); i++) {
 			ShadowDash.tickServer(player.getServer());
 		}
-		boolean terminalOnly = last.getHealth() < last.getMaxHealth() && !shadow.summyReliquary$hidden()
+		boolean terminalOnly = last.getHealth() < last.getMaxHealth() && !DemonShadow.hidden(player)
 				&& shadow.summyReliquary$retreatTarget() == last.getId();
 		last.invulnerableTime = 0;
 		last.hurt(player.damageSources().magic(), 100.0F);
 		DemonShadow.refresh(player);
 		boolean deathRemoved = last.isDeadOrDying() && shadow.summyReliquary$retreatTarget() == -1
-				&& !shadow.summyReliquary$hidden();
+				&& !DemonShadow.hidden(player);
 		for (int i = 0; i < 40; i++) {
 			DemonShadow.tick(player);
 		}
 		require("demon-shadow-only-finisher-and-death", terminalStarted && terminalOrdinaryBlocked && terminalOnly
-				&& deathRemoved && shadow.summyReliquary$hidden());
+				&& deathRemoved && DemonShadow.hidden(player));
 		log("demon-shadow-only-finisher-and-death: ordinaryBlocked=" + terminalOrdinaryBlocked + ", terminal="
-				+ terminalOnly + ", circleRemoved=" + deathRemoved + ", returned=" + shadow.summyReliquary$hidden());
+				+ terminalOnly + ", circleRemoved=" + deathRemoved + ", returned=" + DemonShadow.hidden(player));
 		last.discard();
 		equip(player, ReliquarySlots.CHARM, SummyReliquary.PENTAGRAM.get());
 
@@ -984,7 +984,7 @@ public final class ForgeDevCheck {
 		arrow.tick();
 		float firstLoss = first.getMaxHealth() - first.getHealth();
 		float secondLoss = second.getMaxHealth() - second.getHealth();
-		boolean revealed = !shadow.summyReliquary$hidden() && shadow.summyReliquary$retreatTarget() == first.getId();
+		boolean revealed = !DemonShadow.hidden(player) && shadow.summyReliquary$retreatTarget() == first.getId();
 		boolean amounts = blockedFirst ? firstLoss == 0.0F
 				: firstLoss > secondLoss && Math.abs(secondLoss - 5.904F) < 0.15F;
 		require("demon-shadow-physical-arrow-" + blockedFirst, arrow.getPierceLevel() == 1 && revealed && amounts);
@@ -1009,7 +1009,7 @@ public final class ForgeDevCheck {
 			boss.moveTo(player.getX() + 1.2D, player.getY(), player.getZ(), 0, 0);
 			level.addFreshEntity(boss);
 			player.getCooldowns().removeCooldown(dagger.getItem());
-			boolean started = ShadowDash.tryStart(player, dagger, true);
+			boolean started = ShadowDash.tryStart(player, dagger);
 			ShadowDash.tickServer(player.getServer());
 			Zombie add = group ? spawnTestZombie(player, 1.4D, 0.7D) : null;
 			if (add != null) {
@@ -1031,7 +1031,7 @@ public final class ForgeDevCheck {
 			float addOrdinary = add == null ? 0.0F : 200.0F - add.getHealth();
 			float preFinish = boss.getHealth();
 			float addPreFinish = add == null ? 0.0F : add.getHealth();
-			boolean hiddenBeforeFinisher = shadow.summyReliquary$hidden();
+			boolean hiddenBeforeFinisher = DemonShadow.hidden(player);
 			for (int i = 0; i < 20 && ShadowDash.isActive(player); i++) {
 				ShadowDash.tickServer(player.getServer());
 			}
@@ -1047,7 +1047,7 @@ public final class ForgeDevCheck {
 				firstFinisher = bossFinisher;
 			}
 			require("demon-shadow-boss-" + group, started && damage && hiddenBeforeFinisher && anchor
-					&& !ShadowDash.isActive(player) && !shadow.summyReliquary$hidden());
+					&& !ShadowDash.isActive(player) && !DemonShadow.hidden(player));
 			log("demon-shadow-boss: group=" + group + ", theory=" + theory + ", boss=" + bossOrdinary + "/"
 					+ bossFinisher + ", add=" + addOrdinary + "/" + addFinisher + ", lastAnchor=" + anchor);
 			boss.discard();
@@ -1081,13 +1081,13 @@ public final class ForgeDevCheck {
 			int raw = level.getMaxLocalRawBrightness(player.blockPosition());
 			light.set(Math.max(0, raw - 1));
 			DemonShadow.refresh(player);
-			boolean below = raw > 0 && !shadow.summyReliquary$hidden();
+			boolean below = raw > 0 && !DemonShadow.hidden(player);
 			light.set(raw);
 			DemonShadow.refresh(player);
-			boolean equal = shadow.summyReliquary$hidden();
+			boolean equal = DemonShadow.hidden(player);
 			light.set(Math.min(15, raw + 3));
 			DemonShadow.refresh(player);
-			require("demon-shadow-light-threshold", below && equal && shadow.summyReliquary$hidden());
+			require("demon-shadow-light-threshold", below && equal && DemonShadow.hidden(player));
 			log("demon-shadow-light-threshold: raw=" + raw + ", below=" + below + ", equal=" + equal);
 			for (double robe : new double[]{0.0D, 2.0D}) {
 				robeDamage.set(robe);
@@ -1116,7 +1116,7 @@ public final class ForgeDevCheck {
 			Zombie target = spawnTestZombie(player, 4.0D, 0.0D);
 			target.getAttribute(Attributes.ARMOR).setBaseValue(0.0D);
 			target.hurt(player.damageSources().playerAttack(player), 4.0F);
-			boolean vanilla = !shadow.summyReliquary$hidden() && Math.abs(target.getMaxHealth() - target.getHealth() - 4.0F) < 0.01F;
+			boolean vanilla = !DemonShadow.hidden(player) && Math.abs(target.getMaxHealth() - target.getHealth() - 4.0F) < 0.01F;
 			boolean attribute = Math.abs(player.getAttributeValue(Attributes.ATTACK_DAMAGE) - base - 1.0D) < 0.01D;
 			require("demon-shadow-vanilla-invisibility-and-nondemon", vanilla && attribute);
 			log("demon-shadow-vanilla-invisibility: vanilla=" + vanilla + ", nonDemonPlusOne=" + attribute);
@@ -6299,10 +6299,10 @@ public final class ForgeDevCheck {
 			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
-					&& "20".equals(protocol);
+					&& "21".equals(protocol);
 			if (!config) {
 				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
-								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 20）",
+								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 21）",
 						verdictDefault, debtThresholdDefault, covenantEnabled,
 						covenantChance, covenantPity, protocol));
 			}
@@ -16129,12 +16129,12 @@ public final class ForgeDevCheck {
 		boolean teleported = distanceToAnchor <= 2.0D;
 		int animations = com.summy.reliquary.item.GenesisItem.activationCount();
 		int sounds = com.summy.reliquary.item.GenesisItem.soundCount();
-		// 暗影隐身与撤离对象同步使协议升到 20。
-		boolean protocol20 = "20".equals(com.summy.reliquary.net.ReliquaryNetworking.protocolVersion());
+		// 法袍与刺刀分开同步隐身表现，使协议升到 21。
+		boolean protocol21 = "21".equals(com.summy.reliquary.net.ReliquaryNetworking.protocolVersion());
 
 		log(String.format("创世纪表现（1.7.2）：用掉=%s（应 true）、使用前离重生点 %.1f 格 → 使用后 %.1f 格"
-				+ "（应 ≤2 = 已送回重生点）=%s（应 true）、图腾动画计数=%d（应 >0）、音效计数=%d（应 >0）、协议=20=%s（应 true）",
-				used, movedAway, distanceToAnchor, teleported, animations, sounds, protocol20));
+				+ "（应 ≤2 = 已送回重生点）=%s（应 true）、图腾动画计数=%d（应 >0）、音效计数=%d（应 >0）、协议=21=%s（应 true）",
+				used, movedAway, distanceToAnchor, teleported, animations, sounds, protocol21));
 		player.getInventory().clearContent();
 		resetDemonPactState(player);
 		clearRobeAndSeal(player);
@@ -16366,107 +16366,6 @@ public final class ForgeDevCheck {
 				+ "投掷增伤与左键近战一致=" + sameAsMelee + "（应 true）、幻影锁定面板值且不可拾取=" + phantomOk
 				+ "（应 true）");
 
-		// ===== 技能全流程 =====
-		resetDemonPactState(player);
-		clearRobeAndSeal(player);
-		clearBlessingSlots(player);
-		resetSinState(player);
-		player.getInventory().clearContent();
-		player.removeAllEffects();
-		clearNearbyMonsters(player, 16.0D);
-		// 圣心 = 唯一的增伤来源（+30% 全伤害最终倍率），用来区分"基础斩击吃增伤 / 强力斩击不吃"
-		equip(player, ReliquarySlots.BLESSING, SummyReliquary.SACRED_HEART.get());
-		player.setItemSlot(EquipmentSlot.MAINHAND, dagger);
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		player.setHealth(player.getMaxHealth());
-		float theory = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-
-		// 3 只站在接触范围内（会被标记）、1 只在 2.5 格（只吃强力斩击）、1 只在 5 格（完全不吃）
-		net.minecraft.world.entity.monster.Zombie first = spawnTestZombie(player, 1.5D, 0.0D);
-		net.minecraft.world.entity.monster.Zombie second = spawnTestZombie(player, 0.0D, 1.5D);
-		net.minecraft.world.entity.monster.Zombie third = spawnTestZombie(player, -1.5D, 0.0D);
-		net.minecraft.world.entity.monster.Zombie heavyOnly = spawnTestZombie(player, 2.5D, 0.0D);
-		net.minecraft.world.entity.monster.Zombie untouched = spawnTestZombie(player, 5.0D, 0.0D);
-
-		// 1.7.9：四把武器都要达标才能用 —— 匕首的判据是恶魔标记（暗仪刺刀另需 700）。
-		// 注意：必须在 clearBlessingSlots 之后设（它内部会 ensureAngelLine → 把恶魔标记换回天使标记）。
-		com.summy.reliquary.effect.PlayerFlags.setDemon(player, true);
-		// 技能门槛的诊断（恶魔标记 / 冷却 / 是否已有技能在跑）
-		boolean gateDebug = com.summy.reliquary.effect.WeaponGates.qualified(player, dagger.getItem());
-		boolean demonDebug = com.summy.reliquary.effect.PlayerFlags.isDemon(player);
-		boolean cooldownDebug = player.getCooldowns().isOnCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		boolean activeDebug = com.summy.reliquary.effect.ShadowDash.isActive(player);
-		boolean started = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, false);
-		boolean active = com.summy.reliquary.effect.ShadowDash.isActive(player);
-		double speedBonus = com.summy.reliquary.effect.ShadowDash.movementBonus(player);
-
-		// 判定期（献祭匕首 20 tick）：受击被取消、击退被取消
-		float healthBefore = player.getHealth();
-		player.invulnerableTime = 0;
-		player.hurt(player.damageSources().generic(), 4.0F);
-		boolean hurtCanceled = player.getHealth() >= healthBefore;
-		boolean knockCanceled = false;
-		var knock = new net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent(player, 1.0F, 1.0D, 0.0D);
-		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(knock);
-		knockCanceled = knock.isCanceled() || knock.getStrength() == 0.0F;
-
-		// 推进到判定期结束（第 20 次 tick 进入结算期）
-		for (int index = 0; index < 20; index++) {
-			com.summy.reliquary.effect.ShadowDash.tickServer(server);
-		}
-		int marks = com.summy.reliquary.effect.ShadowDash.markCount(player);
-		boolean resolving = com.summy.reliquary.effect.ShadowDash.isResolving(player);
-		double speedAfterResolve = com.summy.reliquary.effect.ShadowDash.movementBonus(player);
-		float heavyLocked = com.summy.reliquary.effect.ShadowDash.heavyDamage(player);
-		boolean heavyTheoryOk = Math.abs(heavyLocked - theory * 3.0F) < 0.05F;
-
-		// 每 2 tick 结算一个标记目标：再 6 tick 三个标记全部结算完（此刻还没放强力斩击）
-		for (int index = 0; index < 6; index++) {
-			com.summy.reliquary.effect.ShadowDash.tickServer(server);
-		}
-		float markedLost = first.getMaxHealth() - first.getHealth();
-		// 再 1 tick 放强力斩击
-		com.summy.reliquary.effect.ShadowDash.tickServer(server);
-		float heavyLost = heavyOnly.getMaxHealth() - heavyOnly.getHealth();
-		float untouchedLost = untouched.getMaxHealth() - untouched.getHealth();
-		// 基础斩击吃了圣心的 1.3 倍；强力斩击按理论总和结算（若被二次放大，数值会接近 1.3 倍）
-		boolean baseBuffed = markedLost > theory;
-		boolean heavyNotBuffed = heavyLost <= heavyLocked * 1.15F && heavyLost > heavyLocked * 0.7F;
-		boolean awayUntouched = untouchedLost == 0.0F;
-
-		boolean finished = !com.summy.reliquary.effect.ShadowDash.isActive(player);
-		boolean cooldown = player.getCooldowns().isOnCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		boolean speedRestored = Math.abs(com.summy.reliquary.effect.ShadowDash.movementBonus(player)) < 0.001D;
-
-		log("遁入暗影（1.7.5）：触发=" + started + "（应 true）[诊断：达标=" + gateDebug + "、恶魔标记=" + demonDebug
-				+ "、冷却中=" + cooldownDebug + "、已有技能=" + activeDebug + "]、无敌=" + active + "（应 true）、加速="
-				+ String.format("%.0f%%", speedBonus) + "（应 100%）、无敌期间受击被取消=" + hurtCanceled
-				+ "（应 true）、击退被取消=" + knockCanceled + "（应 true）；标记=" + marks
-				+ "（应 3 = 接触范围内的三只，同一目标不重复）、进入结算=" + resolving
-				+ "（应 true）、结算时加速已关闭=" + (Math.abs(speedAfterResolve) < 0.001D)
-				+ "（应 true）、锁定强力伤害=" + String.format("%.2f", heavyLocked) + "（应 "
-				+ String.format("%.2f", theory * 3.0F) + " = 理论总和）=" + heavyTheoryOk
-				+ "；基础斩击扣血=" + String.format("%.2f", markedLost) + "（应 > 理论 "
-				+ String.format("%.2f", theory) + "，吃到圣心 +30%）=" + baseBuffed
-				+ "、强力斩击扣血=" + String.format("%.2f", heavyLost) + "（应 ≈ " + String.format("%.2f", heavyLocked)
-				+ "，不再吃增伤）=" + heavyNotBuffed + "、5 格外未受影响=" + awayUntouched
-				+ "（应 true）；技能已结束=" + finished + "（应 true）、冷却已写入=" + cooldown
-				+ "（应 true）、加速已收回=" + speedRestored + "（应 true）");
-
-		// 收尾
-		first.discard();
-		second.discard();
-		third.discard();
-		heavyOnly.discard();
-		untouched.discard();
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-		player.getInventory().clearContent();
-		clearBlessingSlots(player);
-		com.summy.reliquary.effect.ShadowDash.clear();
-		resetDemonPactState(player);
-		clearRobeAndSeal(player);
-		resetSinState(player);
 	}
 
 	// ==================== 1.7.6：两把匕首的获取、门禁与保护 ====================
@@ -18942,7 +18841,7 @@ public final class ForgeDevCheck {
 	private static void checkDemonWeaponSynergies(ServerPlayer player) {
 		MinecraftServer server = player.getServer();
 		net.minecraft.server.level.ServerLevel level = player.serverLevel();
-		ItemStack dagger = new ItemStack(SummyReliquary.SACRIFICIAL_DAGGER.get());
+		ItemStack dagger = new ItemStack(SummyReliquary.DARK_ARTS.get());
 
 		// ===== ① 契约：斩击伤害吸血 + 斩击击杀给邪恶度 =====
 		resetDemonPactState(player);
@@ -18955,6 +18854,7 @@ public final class ForgeDevCheck {
 		player.removeAllEffects();
 		clearNearbyMonsters(player, 24.0D);
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, true);
+		com.summy.reliquary.effect.PlayerFlags.setEvil(player, 1000.0D);
 		equipSixCurses(player);
 		// 恶魔契约栏是**动态**的（有恶魔标记才出现 1 格）：走 grant(false) 让它自己把栏位开出来并强制佩戴
 		com.summy.reliquary.effect.DemonPact.grant(player, false);
@@ -18989,7 +18889,9 @@ public final class ForgeDevCheck {
 		player.removeAllEffects();
 		clearNearbyMonsters(player, 24.0D);
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, true);
+		com.summy.reliquary.effect.PlayerFlags.setEvil(player, 1000.0D);
 		equip(player, ReliquarySlots.SPIRIT_ALTAR, SummyReliquary.THE_MARK.get());
+		int duration = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player);
 		double poolBefore = com.summy.reliquary.effect.PlayerFlags.blackHeartPoints(player);
 		int refillBefore = com.summy.reliquary.effect.DemonPact.blackHeartRefillRemainingForTest(player);
 		// 4 格：超出接触半径(2) → 不会被打标记 / 强力斩击(3 格)，但落在黑心爆发的 18 格内
@@ -18997,9 +18899,12 @@ public final class ForgeDevCheck {
 		far.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
 		far.setHealth(200.0F);
 		player.setItemSlot(EquipmentSlot.MAINHAND, dagger);
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		boolean started = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, false);
-		for (int index = 0; index < 34; index++) {
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
+		Zombie near = spawnTestZombie(player, 1.0D, 0.0D);
+		near.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+		near.setHealth(200.0F);
+		boolean started = com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
+		for (int index = 0; index <= duration + com.summy.reliquary.config.ReliquaryConfig.shadowDashResolveIntervalTicks(); index++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(server);
 		}
 		float farLost = 200.0F - far.getHealth();
@@ -19007,9 +18912,10 @@ public final class ForgeDevCheck {
 		boolean shatterOnHeavy = Math.abs(farLost - markShatter) < 0.01F;
 		boolean poolUntouched = com.summy.reliquary.effect.PlayerFlags.blackHeartPoints(player) == poolBefore
 				&& com.summy.reliquary.effect.DemonPact.blackHeartRefillRemainingForTest(player) == refillBefore;
+		near.discard();
 		far.discard();
 		com.summy.reliquary.effect.ShadowDash.clear();
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		// 不戴咒印 → 不触发
 		clearSpiritAltar(player);
 		player.getInventory().clearContent();
@@ -19018,14 +18924,14 @@ public final class ForgeDevCheck {
 		far2.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
 		far2.setHealth(200.0F);
 		player.setItemSlot(EquipmentSlot.MAINHAND, dagger);
-		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, false);
-		for (int index = 0; index < 34; index++) {
+		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
+		for (int index = 0; index <= duration + com.summy.reliquary.config.ReliquaryConfig.shadowDashResolveIntervalTicks(); index++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(server);
 		}
 		boolean noMarkNoShatter = far2.getHealth() >= 200.0F;
 		far2.discard();
 		com.summy.reliquary.effect.ShadowDash.clear();
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		log("武器联动·咒印（1.7.10）：戴咒印时强力斩击触发黑心爆发 → 18 格内（4 格处、未被打标记）的敌人掉血="
 				+ String.format("%.1f", farLost) + "（应 " + String.format("%.0f", markShatter) + "）="
 				+ shatterOnHeavy + "（应 true）[技能已触发=" + started + "]、黑心池与补满计时都没被改动="
@@ -19040,18 +18946,19 @@ public final class ForgeDevCheck {
 		player.removeAllEffects();
 		clearNearbyMonsters(player, 24.0D);
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, true);
+		com.summy.reliquary.effect.PlayerFlags.setEvil(player, 1000.0D);
 		equipAt(player, ReliquarySlots.BLESSING, 0, SummyReliquary.ABYSS_LORD.get());
 		Zombie markTarget = spawnTestZombie(player, 1.0D, 0.0D);
 		markTarget.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
 		markTarget.setHealth(200.0F);
 		player.setItemSlot(EquipmentSlot.MAINHAND, dagger);
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
-		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, false);
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
+		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
 		com.summy.reliquary.effect.ShadowDash.tickServer(server);
 		int levelAfterMark = hellfireLevel(markTarget);
-		// 判定期还剩 19 tick：逐 tick 记一下狱火等级，方便一眼看出"加了几层、退了几层"
+		// 推进剩余判定时间：逐 tick 记一下狱火等级，方便一眼看出"加了几层、退了几层"
 		StringBuilder trace = new StringBuilder();
-		for (int index = 0; index < 19; index++) {
+		for (int index = 0; index < duration - 1; index++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(server);
 			trace.append(hellfireLevel(markTarget));
 		}
@@ -19068,7 +18975,7 @@ public final class ForgeDevCheck {
 		boolean markHellfire = levelAfterMark == 1 && levelAfterSlash == 1 && levelAfterHeavy == 2;
 		markTarget.discard();
 		com.summy.reliquary.effect.ShadowDash.clear();
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		// 目标原本就有 2 层（别人叠的）→ 标记 +1 = 3 层 → 斩击 +1 = 4 层 → 只退 1 = 3 层（别人的 2 层原样保留）
 		clearNearbyMonsters(player, 24.0D);
 		Zombie marked2 = spawnTestZombie(player, 1.0D, 0.0D);
@@ -19078,10 +18985,10 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.AbyssLord.applyStack(marked2);
 		int preExisting = hellfireLevel(marked2);
 		player.setItemSlot(EquipmentSlot.MAINHAND, dagger);
-		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger, false);
+		com.summy.reliquary.effect.ShadowDash.tryStart(player, dagger);
 		com.summy.reliquary.effect.ShadowDash.tickServer(server);
 		int afterMark2 = hellfireLevel(marked2);
-		for (int index = 0; index < 19; index++) {
+		for (int index = 0; index < duration - 1; index++) {
 			com.summy.reliquary.effect.ShadowDash.tickServer(server);
 		}
 		com.summy.reliquary.effect.ShadowDash.tickServer(server);
@@ -19089,7 +18996,7 @@ public final class ForgeDevCheck {
 		boolean onlyOneRemoved = preExisting == 2 && afterMark2 == 3 && afterSlash2 == 3;
 		marked2.discard();
 		com.summy.reliquary.effect.ShadowDash.clear();
-		player.getCooldowns().removeCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get());
+		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		log("武器联动·狱火（1.7.10）：戴深渊领主时接触标记给 1 层狱火（0 → " + levelAfterMark
 				+ "）[判定期后续等级序列=" + trace + "]；结算那一刻：斩击让深渊领主再 +1、随后只退掉自己那 1 层 → " + levelAfterSlash
 				+ " 层（若清空会是 0、若不退会是 2）、再放强力斩击（又一次 +1）→ " + levelAfterHeavy
@@ -19103,11 +19010,11 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.AttributeManager.apply(player);
 		double contactBase = com.summy.reliquary.effect.Synergies.shadowDashContactRadius(player);
 		double heavyBase = com.summy.reliquary.effect.Synergies.shadowDashHeavyRadius(player);
-		int durationBase = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player, false);
+		int durationBase = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player);
 		equipAt(player, ReliquarySlots.BLESSING, 0, SummyReliquary.ABADDON.get());
 		double contactWith = com.summy.reliquary.effect.Synergies.shadowDashContactRadius(player);
 		double heavyWith = com.summy.reliquary.effect.Synergies.shadowDashHeavyRadius(player);
-		int durationWith = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player, false);
+		int durationWith = com.summy.reliquary.effect.Synergies.shadowDashDurationTicks(player);
 		// 亚巴顿 + 咒印的爆发值也一并核对（60）
 		equip(player, ReliquarySlots.SPIRIT_ALTAR, SummyReliquary.THE_MARK.get());
 		double abaddonShatter = com.summy.reliquary.effect.Synergies.shatterDamage(player);

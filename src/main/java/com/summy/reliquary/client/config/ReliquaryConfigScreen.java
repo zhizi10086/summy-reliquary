@@ -215,6 +215,7 @@ public final class ReliquaryConfigScreen extends Screen {
 				if (selected.children().isEmpty()) groupTooltip = description;
 				else y = label(textLeft, y, description, bodyWidth, MUTED) + 8;
 			}
+			for (Entry entry : selected.entries()) y = addEntry(entry, y, bodyWidth);
 			for (Group child : selected.children()) {
 				Component title = groupTitle(child);
 				Button link = new ThemedButton(textLeft, 0, bodyWidth, title,
@@ -222,7 +223,6 @@ public final class ReliquaryConfigScreen extends Screen {
 				place(editors, link, y, true);
 				y += BUTTON_HEIGHT + 4;
 			}
-			for (Entry entry : selected.entries()) y = addEntry(entry, y, bodyWidth);
 		} else {
 			String[] words = query.toLowerCase(Locale.ROOT).strip().split("\\s+");
 			List<Entry> results = groups.stream().flatMap(g -> g.entries().stream())
