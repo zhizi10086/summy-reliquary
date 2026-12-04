@@ -1,6 +1,8 @@
 package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.effect.DemonShadow;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,13 +15,19 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = SummyReliquary.MOD_ID, value = Dist.CLIENT)
 public final class RobeRenderLayers extends RenderType {
-	private static final float OPACITY = 0.5F;
+	private static final float OPACITY = 0.35F;
 	private static final Map<RenderType, RobeRenderLayers> LAYERS = new IdentityHashMap<>();
+	private static final Set<RenderType> GLINT_LAYERS = Set.of(armorGlint(), armorEntityGlint(),
+			glintTranslucent(), glint(), glintDirect(), entityGlint(), entityGlintDirect());
+	private static final ArrayDeque<TranslucentBuffers> AVAILABLE_BUFFERS = new ArrayDeque<>();
 	private final RenderType base;
 	private float red, green, blue, alpha;
 
@@ -29,9 +37,37 @@ public final class RobeRenderLayers extends RenderType {
 		this.base = base;
 	}
 
-	/** 对模型与装备层统一淡化，保留各层原本的贴图、光照和顶点格式。 */
-	public static MultiBufferSource translucent(MultiBufferSource buffers) {
-		return type -> buffers.getBuffer(LAYERS.computeIfAbsent(type, RobeRenderLayers::new));
+	/** 为一次人物渲染借用独立缓冲，嵌套渲染也各自持有一组。 */
+	public static TranslucentBuffers borrowBuffers() {
+		var buffers = AVAILABLE_BUFFERS.pollFirst();
+		return buffers == null ? new TranslucentBuffers() : buffers;
+	}
+
+	public static final class TranslucentBuffers implements MultiBufferSource, AutoCloseable {
+		private final Map<RenderType, BufferBuilder> fixedBuffers = new LinkedHashMap<>();
+		private final BufferSource source = MultiBufferSource.immediateWithBuffers(fixedBuffers, new BufferBuilder(256));
+
+		private TranslucentBuffers() {}
+
+		@Override
+		public VertexConsumer getBuffer(RenderType type) {
+			var layer = LAYERS.computeIfAbsent(type, RobeRenderLayers::new);
+			// 本体和光效会同时写入，包装后的每个类型都必须有自己的固定缓冲。
+			fixedBuffers.computeIfAbsent(layer, key -> new BufferBuilder(key.bufferSize()));
+			return source.getBuffer(layer);
+		}
+
+		@Override
+		public void close() {
+			// 光效依赖本体深度，先提交本体，最后再绘制所有光效。
+			for (RenderType type : fixedBuffers.keySet()) {
+				if (!GLINT_LAYERS.contains(((RobeRenderLayers) type).base)) {
+					source.endBatch(type);
+				}
+			}
+			source.endBatch();
+			AVAILABLE_BUFFERS.addFirst(this);
+		}
 	}
 
 	@Override
