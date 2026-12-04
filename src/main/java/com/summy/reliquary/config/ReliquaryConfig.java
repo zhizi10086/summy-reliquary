@@ -276,12 +276,7 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.DoubleValue REVELATION_LIGHT_BUFF_SECONDS;
 	/** 心之碎片：掉落总开关 */
 	private static final ForgeConfigSpec.BooleanValue ENABLE_HEART_SHARD_DROP;
-	/** 心之碎片：普通生物掉落几率（百分比） */
-	private static final ForgeConfigSpec.DoubleValue HEART_SHARD_DROP_CHANCE;
-	/** 心之碎片：凋灵 / 监守者掉落几率（百分比） */
-	private static final ForgeConfigSpec.DoubleValue HEART_SHARD_BOSS_CHANCE;
-	/** 心之碎片：末影龙掉落几率（百分比） */
-	private static final ForgeConfigSpec.DoubleValue HEART_SHARD_DRAGON_CHANCE;
+	private static final RareMaterialDropConfig HEART_SHARD_DROPS;
 	/** 心之碎片：是否打印"带启示之光死亡"的判定过程日志 */
 	private static final ForgeConfigSpec.BooleanValue LOG_DROP_CHECKS;
 	/** 恶魔印记内部标记总开关。 */
@@ -290,9 +285,7 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.DoubleValue DEMONIC_BRAND_SECONDS;
 	/** 碎心掉落总开关。 */
 	private static final ForgeConfigSpec.BooleanValue ENABLE_BROKEN_HEART_DROP;
-	private static final ForgeConfigSpec.DoubleValue BROKEN_HEART_DROP_CHANCE;
-	private static final ForgeConfigSpec.DoubleValue BROKEN_HEART_BOSS_CHANCE;
-	private static final ForgeConfigSpec.DoubleValue BROKEN_HEART_DRAGON_CHANCE;
+	private static final RareMaterialDropConfig BROKEN_HEART_DROPS;
 	private static final ForgeConfigSpec.BooleanValue LOG_BROKEN_HEART_DROP_CHECKS;
 	/** 五芒星：近战伤害加成 */
 	private static final ForgeConfigSpec.DoubleValue PENTAGRAM_ATTACK_DAMAGE;
@@ -1203,15 +1196,7 @@ public final class ReliquaryConfig {
 		ENABLE_HEART_SHARD_DROP = builder.comment("是否启用心之碎片掉落")
 				.translation("config.summy_reliquary.option.revelation_light.enable_heart_shard_drop")
 				.define("enable_heart_shard_drop", true);
-		HEART_SHARD_DROP_CHANCE = builder.comment("普通生物掉落心之碎片的概率（%）")
-				.translation("config.summy_reliquary.option.revelation_light.drop_chance_percent")
-				.defineInRange("drop_chance_percent", 0.5D, 0.0D, 100.0D);
-		HEART_SHARD_BOSS_CHANCE = builder.comment("凋灵和监守者掉落心之碎片的概率（%）")
-				.translation("config.summy_reliquary.option.revelation_light.boss_chance_percent")
-				.defineInRange("boss_chance_percent", 5.0D, 0.0D, 100.0D);
-		HEART_SHARD_DRAGON_CHANCE = builder.comment("末影龙掉落心之碎片的概率（%）")
-				.translation("config.summy_reliquary.option.revelation_light.dragon_chance_percent")
-				.defineInRange("dragon_chance_percent", 20.0D, 0.0D, 100.0D);
+		HEART_SHARD_DROPS = new RareMaterialDropConfig(builder, "revelation_light");
 		LOG_DROP_CHECKS = builder
 				.comment("是否记录心之碎片的掉落判定")
 				.translation("config.summy_reliquary.option.revelation_light.log_drop_checks")
@@ -1520,18 +1505,7 @@ public final class ReliquaryConfig {
 				.comment("是否启用碎心掉落")
 				.translation("config.summy_reliquary.option.demonic_brand.enable_broken_heart_drop")
 				.define("enable_broken_heart_drop", true);
-		BROKEN_HEART_DROP_CHANCE = builder
-				.comment("普通生物掉落碎心的概率（%）")
-				.translation("config.summy_reliquary.option.demonic_brand.drop_chance_percent")
-				.defineInRange("drop_chance_percent", 0.5D, 0.0D, 100.0D);
-		BROKEN_HEART_BOSS_CHANCE = builder
-				.comment("凋灵和监守者掉落碎心的概率（%）")
-				.translation("config.summy_reliquary.option.demonic_brand.boss_chance_percent")
-				.defineInRange("boss_chance_percent", 5.0D, 0.0D, 100.0D);
-		BROKEN_HEART_DRAGON_CHANCE = builder
-				.comment("末影龙掉落碎心的概率（%）")
-				.translation("config.summy_reliquary.option.demonic_brand.dragon_chance_percent")
-				.defineInRange("dragon_chance_percent", 20.0D, 0.0D, 100.0D);
+		BROKEN_HEART_DROPS = new RareMaterialDropConfig(builder, "demonic_brand");
 		LOG_BROKEN_HEART_DROP_CHECKS = builder
 				.comment("是否记录碎心的掉落判定")
 				.translation("config.summy_reliquary.option.demonic_brand.log_drop_checks")
@@ -2885,16 +2859,8 @@ public final class ReliquaryConfig {
 		return boolOr(ENABLE_HEART_SHARD_DROP, true);
 	}
 
-	public static double heartShardDropChance() {
-		return doubleOr(HEART_SHARD_DROP_CHANCE, 0.5D);
-	}
-
-	public static double heartShardBossChance() {
-		return doubleOr(HEART_SHARD_BOSS_CHANCE, 5.0D);
-	}
-
-	public static double heartShardDragonChance() {
-		return doubleOr(HEART_SHARD_DRAGON_CHANCE, 20.0D);
+	public static RareMaterialDropConfig heartShardDrops() {
+		return HEART_SHARD_DROPS;
 	}
 
 	/** 心之碎片：是否打印判定过程日志 */
@@ -2914,16 +2880,8 @@ public final class ReliquaryConfig {
 		return boolOr(ENABLE_BROKEN_HEART_DROP, true);
 	}
 
-	public static double brokenHeartDropChance() {
-		return doubleOr(BROKEN_HEART_DROP_CHANCE, 0.5D);
-	}
-
-	public static double brokenHeartBossChance() {
-		return doubleOr(BROKEN_HEART_BOSS_CHANCE, 5.0D);
-	}
-
-	public static double brokenHeartDragonChance() {
-		return doubleOr(BROKEN_HEART_DRAGON_CHANCE, 20.0D);
+	public static RareMaterialDropConfig brokenHeartDrops() {
+		return BROKEN_HEART_DROPS;
 	}
 
 	public static boolean logBrokenHeartDropChecks() {

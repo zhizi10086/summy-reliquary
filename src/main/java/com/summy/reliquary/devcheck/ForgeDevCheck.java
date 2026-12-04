@@ -7069,9 +7069,9 @@ public final class ForgeDevCheck {
 			boolean config = com.summy.reliquary.config.ReliquaryConfig.enableDemonicBrandMark()
 					&& com.summy.reliquary.config.ReliquaryConfig.demonicBrandTicks() == 140
 					&& com.summy.reliquary.config.ReliquaryConfig.enableBrokenHeartDrop()
-					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartDropChance() == 0.5D
-					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartBossChance() == 5.0D
-					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartDragonChance() == 20.0D
+					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartDrops().chance(com.summy.reliquary.config.RareMaterialDropConfig.Tier.LOW) == 1.0D
+					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartDrops().chance(com.summy.reliquary.config.RareMaterialDropConfig.Tier.MIDDLE) == 12.0D
+					&& com.summy.reliquary.config.ReliquaryConfig.brokenHeartDrops().chance(com.summy.reliquary.config.RareMaterialDropConfig.Tier.HIGH) == 25.0D
 					&& com.summy.reliquary.config.ReliquaryConfig.logBrokenHeartDropChecks();
 
 			int registeredItems = (int) BuiltInRegistries.ITEM.keySet().stream()
@@ -8632,6 +8632,8 @@ public final class ForgeDevCheck {
 				.anyMatch(item -> item.getItem().is(SummyReliquary.HEART_SHARD.get()));
 		// ⑤ 概率表
 		double normal = com.summy.reliquary.effect.HeartShardDrop.chanceFor(zombie);
+		double leader = com.summy.reliquary.effect.HeartShardDrop.chanceFor(
+				EntityType.PIGLIN_BRUTE.create(player.serverLevel()));
 		double boss = com.summy.reliquary.effect.HeartShardDrop.chanceFor(
 				EntityType.WARDEN.create(player.serverLevel()));
 		double dragon = com.summy.reliquary.effect.HeartShardDrop.chanceFor(
@@ -8647,8 +8649,8 @@ public final class ForgeDevCheck {
 						.hasRevelation(other)) + "（应 true）");
 		log("心之碎片掉落：强制命中后原地出现=" + dropExists + "（应 true）、掉落物不可摧毁=" + invulnerable
 				+ "（应 true）；击杀者戴圣心仍掉落=" + sacredHeartAllows + "（应 true）；"
-				+ "概率表 普通=" + normal + "（应 0.5）、监守者=" + boss + "（应 5.0）、末影龙=" + dragon
-				+ "（应 20.0）");
+				+ "概率表 普通=" + normal + "（应 1.0）、猪灵蛮兵=" + leader
+				+ "（应 12.0）、监守者=" + boss + "（应 25.0）、末影龙=" + dragon + "（应 25.0）");
 		com.summy.reliquary.effect.TimedMarkerState.clear(zombie);
 		com.summy.reliquary.effect.HeartShardDrop.reset();
 	}

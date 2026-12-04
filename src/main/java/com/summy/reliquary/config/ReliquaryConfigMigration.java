@@ -5,6 +5,7 @@ import com.electronwill.nightconfig.core.io.ParsingException;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.electronwill.nightconfig.toml.TomlWriter;
 import com.mojang.logging.LogUtils;
+import net.minecraftforge.common.ForgeConfigSpec;
 import org.slf4j.Logger;
 
 import java.io.BufferedReader;
@@ -65,7 +66,7 @@ public final class ReliquaryConfigMigration {
 					continue;
 				}
 				String[] pair = line.split("\t", -1);
-				if (pair.length != 2 || pair[0].isEmpty() || pair[1].isEmpty()) {
+				if ((pair.length != 2 && pair.length != 3) || pair[0].isEmpty() || pair[1].isEmpty()) {
 					throw new IOException("无效的 SR 配置路径映射：" + line);
 				}
 				String oldPath = pair[0];
@@ -73,8 +74,17 @@ public final class ReliquaryConfigMigration {
 				if (!config.contains(oldPath)) {
 					continue;
 				}
+				Object legacyValue = config.getRaw(oldPath);
+				// 先到的旧路径优先。原厂概率升级到新版默认值。
 				if (!config.contains(newPath)) {
-					config.set(newPath, config.getRaw(oldPath));
+					boolean useNewDefault = pair.length == 3 && legacyValue instanceof Number number
+							&& number.doubleValue() == Double.parseDouble(pair[2]);
+					if (useNewDefault) {
+						ForgeConfigSpec.ValueSpec spec = ReliquaryConfig.SPEC.getSpec().get(newPath);
+						config.set(newPath, spec.getDefault());
+					} else {
+						config.set(newPath, legacyValue);
+					}
 				}
 				config.remove(oldPath);
 				moved++;
