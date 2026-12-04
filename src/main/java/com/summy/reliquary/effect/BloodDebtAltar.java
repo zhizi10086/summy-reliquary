@@ -1,10 +1,15 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.ReliquaryNetworking;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
@@ -13,6 +18,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 import java.util.ArrayList;
@@ -42,6 +48,7 @@ public final class BloodDebtAltar {
 	private static final TagKey<EntityType<?>> SUMMY_BOSSES =
 			TagKey.create(Registries.ENTITY_TYPE,
 					net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(SummyReliquary.NAMESPACE, "bosses"));
+	private static final String FROZEN_DEBTS = "blood_debts";
 	private static final Map<UUID, List<Debt>> DEBTS = new HashMap<>();
 	/** 玩家最近一次真实 LivingIncomingDamageEvent 的 tick；同 tick 有真实攻击时不得吞掉受击镜头。 */
 	private static final Map<UUID, Long> LAST_EXTERNAL_HURT_TICK = new HashMap<>();
@@ -74,7 +81,8 @@ public final class BloodDebtAltar {
 	/** 护甲、保护、抗性等常规减伤完成后，把减免部分拆成独立延迟段。 */
 	public static void onPostMitigationDamage(LivingDamageEvent.Pre event) {
 		if (event.getEntity().level().isClientSide() || event.getNewDamage() <= 0.0F
-				|| !(event.getEntity() instanceof ServerPlayer player) || !wears(player)) {
+				|| !(event.getEntity() instanceof ServerPlayer player) || !wears(player)
+				|| HardcoreRevivalCompat.bypassesReliquary(player, event.getSource())) {
 			return;
 		}
 		long now = player.serverLevel().getGameTime();
@@ -97,11 +105,14 @@ public final class BloodDebtAltar {
 		int ticks = ReliquaryConfig.bloodDebtDeferTicks();
 		DamageSource debtSource = debtSource(player, event.getSource());
 		DEBTS.computeIfAbsent(player.getUUID(), ignored -> new ArrayList<>())
-				.add(new Debt(deferred, ticks, ticks, debtSource));
+				.add(new Debt(deferred, deferred / (double) ticks, ticks, debtSource));
 	}
 
 	/** 每 tick 静默扣血：原版吸收 → 血债盾 → 魂心 → 黑心 → 生命。 */
 	public static void tickPlayer(ServerPlayer player) {
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		List<Debt> debts = DEBTS.get(player.getUUID());
 		if (debts == null) {
 			return;
@@ -130,7 +141,7 @@ public final class BloodDebtAltar {
 
 	/** R：消耗“当前生命 − 1”，按配置倍率换取独立血债盾。 */
 	public static boolean activate(ServerPlayer player) {
-		if (!wears(player)) {
+		if (!wears(player) || HardcoreRevivalCompat.isKnockedOut(player)) {
 			return false;
 		}
 		double availableHealth = player.getHealth() - 1.0D;
@@ -153,7 +164,7 @@ public final class BloodDebtAltar {
 	}
 
 	public static void onKill(ServerPlayer killer, LivingEntity killed) {
-		if (!wears(killer) || killed == killer) {
+		if (!wears(killer) || killed == killer || HardcoreRevivalCompat.isKnockedOut(killer)) {
 			return;
 		}
 		if (isBoss(killed)) {
@@ -177,7 +188,60 @@ public final class BloodDebtAltar {
 		}
 	}
 
+	/** 倒地期间保存未偿债务，重登后仍可在同一轮救起时继续偿还。 */
+	static void freezeForKnockout(ServerPlayer player, CompoundTag frozen) {
+		List<Debt> debts = DEBTS.remove(player.getUUID());
+		if (debts == null || debts.isEmpty()) {
+			return;
+		}
+		ListTag saved = new ListTag();
+		for (Debt debt : debts) {
+			CompoundTag entry = new CompoundTag();
+			entry.putDouble("remaining", debt.remainingAmount());
+			entry.putDouble("per_tick", debt.perTick());
+			entry.putInt("ticks", debt.remainingTicks());
+			if (debt.source().getDirectEntity() != null) {
+				entry.putUUID("direct", debt.source().getDirectEntity().getUUID());
+			}
+			if (debt.source().getEntity() != null) {
+				entry.putUUID("attacker", debt.source().getEntity().getUUID());
+			}
+			Vec3 position = debt.source().getSourcePosition();
+			if (position != null) {
+				entry.putDouble("x", position.x);
+				entry.putDouble("y", position.y);
+				entry.putDouble("z", position.z);
+			}
+			saved.add(entry);
+		}
+		frozen.put(FROZEN_DEBTS, saved);
+	}
+
+	static void resumeAfterKnockout(ServerPlayer player, CompoundTag frozen) {
+		ListTag saved = frozen.getList(FROZEN_DEBTS, Tag.TAG_COMPOUND);
+		if (saved.isEmpty() || !wears(player)) {
+			return;
+		}
+		var level = player.serverLevel();
+		var holder = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(BLOOD_DEBT_TYPE);
+		List<Debt> restored = new ArrayList<>(saved.size());
+		for (int index = 0; index < saved.size(); index++) {
+			CompoundTag entry = saved.getCompound(index);
+			var direct = entry.hasUUID("direct") ? level.getEntity(entry.getUUID("direct")) : null;
+			var attacker = entry.hasUUID("attacker") ? level.getEntity(entry.getUUID("attacker")) : null;
+			Vec3 position = entry.contains("x")
+					? new Vec3(entry.getDouble("x"), entry.getDouble("y"), entry.getDouble("z")) : null;
+			restored.add(new Debt(entry.getDouble("remaining"), entry.getDouble("per_tick"), entry.getInt("ticks"),
+					new DamageSource(holder, direct, attacker, position)));
+		}
+		DEBTS.put(player.getUUID(), restored);
+	}
+
 	public static void onDeathOrUnequip(ServerPlayer player) {
+		CompoundTag frozen = PlayerFlags.frozenCooldowns(player);
+		if (frozen != null) {
+			frozen.remove(FROZEN_DEBTS);
+		}
 		DEBTS.remove(player.getUUID());
 		LAST_EXTERNAL_HURT_TICK.remove(player.getUUID());
 	}
@@ -200,11 +264,17 @@ public final class BloodDebtAltar {
 	}
 
 	public static double pending(ServerPlayer player) {
-		List<Debt> debts = DEBTS.get(player.getUUID());
-		if (debts == null) {
-			return 0.0D;
+		CompoundTag frozen = PlayerFlags.frozenCooldowns(player);
+		if (frozen != null) {
+			ListTag saved = frozen.getList(FROZEN_DEBTS, Tag.TAG_COMPOUND);
+			double pending = 0.0D;
+			for (int index = 0; index < saved.size(); index++) {
+				pending += saved.getCompound(index).getDouble("remaining");
+			}
+			return pending;
 		}
-		return debts.stream().mapToDouble(Debt::remainingAmount).sum();
+		List<Debt> debts = DEBTS.get(player.getUUID());
+		return debts == null ? 0.0D : debts.stream().mapToDouble(Debt::remainingAmount).sum();
 	}
 
 	/** 自检：本 tick 是否已经记录到真实受击事件。 */
@@ -330,8 +400,8 @@ public final class BloodDebtAltar {
 		private double remainingAmount;
 		private final DamageSource source;
 
-		private Debt(double total, int totalTicks, int remainingTicks, DamageSource source) {
-			this.perTick = total / totalTicks;
+		private Debt(double total, double perTick, int remainingTicks, DamageSource source) {
+			this.perTick = perTick;
 			this.remainingTicks = remainingTicks;
 			this.remainingAmount = total;
 			this.source = source;

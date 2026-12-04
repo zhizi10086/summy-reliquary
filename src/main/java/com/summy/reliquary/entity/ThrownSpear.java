@@ -1,5 +1,6 @@
 package com.summy.reliquary.entity;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.Godhead;
@@ -358,7 +359,7 @@ public class ThrownSpear extends AbstractArrow {
 			boolean others = !level().getEntitiesOfClass(ThrownSpear.class,
 					owner.getBoundingBox().inflate(64.0D),
 					other -> other != this && !other.isRemoved() && owner.equals(other.getOwner())).isEmpty();
-			if (!others) {
+			if (!others && !HardcoreRevivalCompat.isKnockedOut(owner)) {
 				owner.getCooldowns().removeCooldown(getDisplayStack().getItem());
 			}
 		}

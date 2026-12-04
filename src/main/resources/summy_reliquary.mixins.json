@@ -6,6 +6,9 @@
   "refmap": "summy-reliquary.refmap.json",
   "mixins": [
     "LivingEntityMixin",
+    "PlayerCooldownMixin",
+    "ItemCooldownsAccess",
+    "ItemCooldownEntryAccess",
     "LivingEquipmentAccess",
     "SpearAttackMixin",
     "SpearAnvilMixin",

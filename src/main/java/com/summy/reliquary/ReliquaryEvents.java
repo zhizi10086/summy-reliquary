@@ -3,6 +3,8 @@ package com.summy.reliquary;
 import com.summy.reliquary.command.ReliquaryCommand;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.AttributeManager;
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+import com.summy.reliquary.effect.HardcoreRevivalState;
 import com.summy.reliquary.effect.SpearCombat;
 import com.summy.reliquary.effect.DeathImmunity;
 import com.summy.reliquary.effect.HaloState;
@@ -173,6 +175,10 @@ public final class ReliquaryEvents {
 		}
 		// 伤害池（1.6.4）：清掉跨 tick 还没结算的"临时并入吸收值"残留
 		com.summy.reliquary.effect.DamagePools.tickPlayer(player);
+		HardcoreRevivalState.tick(player);
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		// 无敌帧窗口（1.6.5）：Fabric 侧在 tick 末尾把窗口钳到"有效窗口 + 10"
 		com.summy.reliquary.effect.CombatTuning.clampFabricWindow(player);
 		// 真伤"命中后清帧"（1.8.6）：Fabric 侧登记的清除要排在窗口钳位之后
@@ -366,6 +372,9 @@ public final class ReliquaryEvents {
 		if (player == null || source == null) {
 			return false;
 		}
+		if (HardcoreRevivalCompat.bypassesReliquary(player, source)) {
+			return false;
+		}
 		boolean shieldSuppressed = com.summy.reliquary.effect.LifeDeath.shieldSuppressed(player);
 		return com.summy.reliquary.effect.Godhead.isEnvironmentImmune(player, source)
 				|| com.summy.reliquary.effect.Godhead.isGuarded(player)
@@ -385,7 +394,7 @@ public final class ReliquaryEvents {
 	}
 
 	/** 生物死亡：七罪的击杀计数与暴食的击杀回复；玩家自己死亡时结算贪婪的死亡惩罚 */
-	@SubscribeEvent
+	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
 	public static void onLivingDeath(LivingDeathEvent event) {
 		if (event.getEntity().level().isClientSide()) {
 			return;
@@ -613,6 +622,7 @@ public final class ReliquaryEvents {
 			logSlotSnapshot(player, "登录早期");
 			// 首次进入世界：发放七罪之源与光环（只发一次；是否自动佩戴七罪之源按配置）
 			StarterKit.grantIfFirst(player);
+			HardcoreRevivalState.onLogin(player);
 			com.summy.reliquary.effect.BloodDebtAltar.sync(player);
 			com.summy.reliquary.effect.LifeDeath.syncDisplayState(player);
 			RevelationTracker.sync(player);
@@ -777,6 +787,7 @@ public final class ReliquaryEvents {
 				}
 			// 死形态内实际死亡：持久标记已经随 NBT 复制，冷却从重生这一刻完整起算。
 			if (event.isWasDeath()) {
+				HardcoreRevivalState.onRespawn(player);
 				com.summy.reliquary.effect.LifeDeath.onRespawn(player);
 			}
 		}
@@ -826,7 +837,8 @@ public final class ReliquaryEvents {
 
 	@SubscribeEvent
 	public static void onLivingHurt(LivingIncomingDamageEvent event) {
-		if (event.getEntity().level().isClientSide()) {
+		if (event.getEntity().level().isClientSide()
+				|| HardcoreRevivalCompat.bypassesReliquary(event.getEntity(), event.getSource())) {
 			return;
 		}
 		// 1.7.9：四把仪式武器的门槛 —— 未达标时"完全禁用所有能力"，左键近战伤害整体归零。

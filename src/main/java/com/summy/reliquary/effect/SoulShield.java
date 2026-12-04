@@ -322,6 +322,10 @@ public final class SoulShield {
 		WEARING.remove(id);
 	}
 
+	static void clearGuard(ServerPlayer player) {
+		GUARD_UNTIL.remove(player.getUUID());
+	}
+
 	/** 服务器停止：清掉内存计时 */
 	public static void clear() {
 		REFRESH_TIMERS.clear();

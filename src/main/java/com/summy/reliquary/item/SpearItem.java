@@ -1,5 +1,6 @@
 package com.summy.reliquary.item;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.entity.ThrownSpear;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.WeaponGates;
@@ -141,7 +142,7 @@ public class SpearItem extends SwordItem {
 			}
 			return InteractionResultHolder.fail(stack);
 		}
-		if (player.getCooldowns().isOnCooldown(this)) {
+		if (HardcoreRevivalCompat.isKnockedOut(player) || player.getCooldowns().isOnCooldown(this)) {
 			// 幻影还在飞（冷却圈未撤）→ 不能投
 			return InteractionResultHolder.fail(stack);
 		}
@@ -154,7 +155,7 @@ public class SpearItem extends SwordItem {
 		if (!(entity instanceof Player player)) {
 			return;
 		}
-		if (!throwable || !WeaponGates.qualified(player, this)) {
+		if (!throwable || !WeaponGates.qualified(player, this) || HardcoreRevivalCompat.isKnockedOut(player)) {
 			return;
 		}
 		int charge = getUseDuration(stack, entity) - timeLeft;

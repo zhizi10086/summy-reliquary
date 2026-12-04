@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.sin.SinEffects;
@@ -33,6 +35,9 @@ public final class Habit {
 	 * 不存格。0.5 秒节流由配置控制。
 	 */
 	public static void onHurt(LivingIncomingDamageEvent event) {
+		if (HardcoreRevivalCompat.bypassesReliquary(event.getEntity(), event.getSource())) {
+			return;
+		}
 		if (!(event.getEntity() instanceof ServerPlayer player) || event.isCanceled()
 				|| event.getAmount() <= 0.0F || !wears(player)) {
 			return;

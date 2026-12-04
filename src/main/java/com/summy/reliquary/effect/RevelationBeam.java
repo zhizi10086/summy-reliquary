@@ -1,5 +1,8 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+import net.minecraft.nbt.CompoundTag;
+
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.ReliquaryNetworking;
@@ -247,7 +250,7 @@ public final class RevelationBeam {
 	/** 修女服：当前 V 键技能的冷却是否仍在进行。 */
 	public static boolean hasActiveCooldown(ServerPlayer player) {
 		BeamKind kind = kindFor(player);
-		return kind != null && player.serverLevel().getGameTime() < readyAt(kind, player.getUUID());
+		return kind != null && remainingCooldown(player, kind) > 0L;
 	}
 
 	/**
@@ -277,7 +280,7 @@ public final class RevelationBeam {
 
 	/** 自检用：某种光束的剩余冷却 tick。 */
 	public static int cooldownRemainingForTest(ServerPlayer player, BeamKind kind) {
-		return (int) Math.max(0L, readyAt(kind, player.getUUID()) - player.serverLevel().getGameTime());
+		return (int) Math.max(0L, remainingCooldown(player, kind));
 	}
 
 	// ==================== 自检接口（1.6.8：用于断言"亚巴顿强化档"的分流） ====================
@@ -295,6 +298,32 @@ public final class RevelationBeam {
 	}
 
 	/** 某个种类的冷却表（按需创建） */
+	static CompoundTag freezeCooldowns(ServerPlayer player, long now) {
+		CHARGING.remove(player.getUUID());
+		CompoundTag frozen = new CompoundTag();
+		for (BeamKind kind : BeamKind.values()) {
+			long remaining = readyAt(kind, player.getUUID()) - now;
+			if (remaining > 0L) {
+				frozen.putLong(kind.name(), remaining);
+			}
+		}
+		return frozen;
+	}
+
+	static void resumeCooldowns(ServerPlayer player, CompoundTag frozen, long now) {
+		for (BeamKind kind : BeamKind.values()) {
+			long remaining = frozen.getLong(kind.name());
+			if (remaining > 0L) {
+				readyMap(kind).put(player.getUUID(), now + remaining);
+			}
+		}
+	}
+
+	private static long remainingCooldown(ServerPlayer player, BeamKind kind) {
+		CompoundTag frozen = PlayerFlags.frozenCooldowns(player);
+		return frozen != null ? frozen.getCompound("beams").getLong(kind.name())
+				: readyAt(kind, player.getUUID()) - player.serverLevel().getGameTime();
+	}
 	private static Map<UUID, Long> readyMap(BeamKind kind) {
 		return READY_AT.computeIfAbsent(kind, key -> new HashMap<>());
 	}
@@ -306,6 +335,9 @@ public final class RevelationBeam {
 	 * 结束/中断直接清除。期间由 {@link #tickServer} 生成附近可见的白色粒子。
 	 */
 	public static void setCharging(ServerPlayer player, boolean charging) {
+		if (charging && HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		UUID id = player.getUUID();
 		if (!charging) {
 			CHARGING.remove(id);
@@ -330,7 +362,7 @@ public final class RevelationBeam {
 
 	/** 剩余冷却秒数（向上取整；只用于提示） */
 	public static int cooldownSecondsLeft(ServerPlayer player, BeamKind kind) {
-		long remaining = readyAt(kind, player.getUUID()) - player.serverLevel().getGameTime();
+		long remaining = remainingCooldown(player, kind);
 		return (int) Math.max(0L, (remaining + 19L) / 20L);
 	}
 
@@ -340,6 +372,9 @@ public final class RevelationBeam {
 	 * @return true 表示确实发射了（通过装备与冷却校验）
 	 */
 	public static boolean fire(ServerPlayer player) {
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return false;
+		}
 		// 1.6.4：V 键两种光束（硫磺火的恶魔之焰优先）
 		BeamKind kind = kindFor(player);
 		if (kind == null) {

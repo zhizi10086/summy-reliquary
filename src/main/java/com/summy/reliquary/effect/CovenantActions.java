@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.item.CovenantItem;
 import net.minecraft.network.chat.Component;
@@ -16,6 +18,9 @@ public final class CovenantActions {
 	}
 
 	public static void perform(ServerPlayer player) {
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		KindState state = current(player);
 		if (state == null) {
 			// 未佩戴誓约饰品时按 R：完全静默。

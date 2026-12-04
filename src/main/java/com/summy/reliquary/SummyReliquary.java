@@ -523,6 +523,8 @@ public class SummyReliquary {
 
 		ReliquaryConfigMigration.migrate(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		modContainer.registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
+		modBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+				event.enqueueWork(com.summy.reliquary.compat.HardcoreRevivalCompat::registerEvents));
 
 		LOGGER.info("[Summy Reliquary] 初始化完成（NeoForge + Curios）");
 	}
