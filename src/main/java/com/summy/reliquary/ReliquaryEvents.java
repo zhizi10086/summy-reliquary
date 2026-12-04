@@ -374,7 +374,7 @@ public final class ReliquaryEvents {
 				|| com.summy.reliquary.effect.Godhead.isGuarded(player)
 				|| com.summy.reliquary.effect.Abaddon.isGuarded(player)
 				|| com.summy.reliquary.effect.DeathImmunity.isGuarded(player)
-				|| com.summy.reliquary.effect.LifeDeath.isGuarded(player)
+				|| com.summy.reliquary.effect.LifeDeath.isGuarded(player, source)
 				|| (!shieldSuppressed && (com.summy.reliquary.effect.HolyMantle.isGuarded(player)
 						|| com.summy.reliquary.effect.SoulShield.isGuarded(player)
 						|| com.summy.reliquary.effect.DemonPact.isGuarded(player)))
