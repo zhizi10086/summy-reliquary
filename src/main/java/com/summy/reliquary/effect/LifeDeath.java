@@ -51,6 +51,8 @@ public final class LifeDeath {
 			TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(SummyReliquary.NAMESPACE, "bosses"));
 	private static final ResourceKey<DamageType> REVIVAL_FAILURE_DAMAGE =
 			ResourceKey.create(Registries.DAMAGE_TYPE, SummyReliquary.id("life_death_failure"));
+	private static final ResourceKey<DamageType> HARDCORE_REVIVAL_FINAL_DAMAGE =
+			ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("hardcorerevival", "not_rescued_in_time"));
 	/** 转形态后的统一 2 秒完全无敌窗口 */
 	private static final Map<UUID, Long> GUARD_UNTIL = new HashMap<>();
 	/** 正在执行死形态到期处决的玩家；只跳过生死逆转自身，不跳其它免死。 */
@@ -120,6 +122,15 @@ public final class LifeDeath {
 		return until > entity.level().getGameTime();
 	}
 
+	public static boolean isGuarded(LivingEntity entity, DamageSource source) {
+		return isGuarded(entity) && !isHardcoreRevivalFinalDamage(source);
+	}
+
+	// HR 的接受死亡和救援超时共用此伤害类型。首次倒地仍走原有伤害流程。
+	private static boolean isHardcoreRevivalFinalDamage(DamageSource source) {
+		return source.is(HARDCORE_REVIVAL_FINAL_DAMAGE);
+	}
+
 	/** 物品图标与提示的权威显示值；标记缺失时回退到客户端同步位。 */
 	public static boolean displayDeathForm(ItemStack stack, LivingEntity entity) {
 		if (stack != null && !stack.isEmpty()) {
@@ -153,7 +164,7 @@ public final class LifeDeath {
 	}
 
 	public static void onHurt(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
-		if (event.getEntity() instanceof ServerPlayer player && isGuarded(player)) {
+		if (event.getEntity() instanceof ServerPlayer player && isGuarded(player, event.getSource())) {
 			event.setAmount(0.0F);
 			event.setCanceled(true);
 		}
@@ -162,8 +173,9 @@ public final class LifeDeath {
 	/**
 	 * 致死拦截入口。只在生形态、佩戴饰品且复活冷却已结束时转形态并取消这一击。
 	 */
-	public static boolean tryNullify(ServerPlayer player) {
-		if (EXPIRING.contains(player.getUUID()) || !wears(player) || PlayerFlags.isDeathForm(player)
+	public static boolean tryNullify(ServerPlayer player, DamageSource source) {
+		if (isHardcoreRevivalFinalDamage(source) || EXPIRING.contains(player.getUUID())
+				|| !wears(player) || PlayerFlags.isDeathForm(player)
 				|| PlayerFlags.lifeDeathCooldownUntil(player) > player.serverLevel().getGameTime()) {
 			return false;
 		}
@@ -304,6 +316,10 @@ public final class LifeDeath {
 		GUARD_UNTIL.remove(player.getUUID());
 		EXPIRING.remove(player.getUUID());
 		removeHud(player);
+		if (hadDeathForm) {
+			// 死形态内实际死亡时立即清除客户端形态，避免一直显示到重生。
+			RevelationTracker.sync(player);
+		}
 	}
 
 	/**

@@ -324,7 +324,7 @@ public final class DamagePools {
 		//    （Kilt / Connector 的"同一击双事件"会走到这里；重复拦截会再传送一次并重置守卫计时）。
 		//    注意这一支**不看池子** —— 那几个窗口的语义是"完全免疫"，不能因为魂心还能扛就改成扣魂心。
 		if (Godhead.isGuarded(player) || Abaddon.isGuarded(player) || DeathImmunity.isGuarded(player)
-				|| LifeDeath.isGuarded(player)) {
+				|| LifeDeath.isGuarded(player, event.getSource())) {
 			if (healthPart < player.getHealth()) {
 				return false;
 			}
@@ -353,7 +353,7 @@ public final class DamagePools {
 		// 免死最轻（只给 2 秒无敌、无冷却、无附加效果），先消耗；神性与亚巴顿各有附加效果与冷却，排在其后。
 		if (!Sacrifice.isSelfDamage(event.getSource())
 				&& (DeathImmunity.tryNullify(player, healthPart)
-						|| LifeDeath.tryNullify(player)
+						|| LifeDeath.tryNullify(player, event.getSource())
 						|| Godhead.tryNullify(player, healthPart)
 						|| Abaddon.tryNullify(player, healthPart, event.getSource()))) {
 			cancelHit(event);
