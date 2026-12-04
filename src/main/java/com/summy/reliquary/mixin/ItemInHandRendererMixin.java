@@ -6,14 +6,9 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.summy.reliquary.client.SpearAnimation;
-import com.summy.reliquary.effect.DemonShadow;
-import net.minecraft.world.InteractionHand;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.summy.reliquary.item.SpearItem;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -28,15 +23,6 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {
-	@Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true, require = 1)
-	private void summyReliquary$hideFirstPersonHands(AbstractClientPlayer player, float partialTick, float pitch,
-			InteractionHand hand, float swing, ItemStack stack, float equipped, PoseStack pose,
-			MultiBufferSource buffers, int light, CallbackInfo ci) {
-		if (DemonShadow.hidden(player)) {
-			ci.cancel();
-		}
-	}
-
 	/** 普通挥击分支的 translate（ordinal 12）：长矛交给自定义曲线 */
 	@WrapOperation(method = "renderArmWithItem",
 			at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V", ordinal = 12))

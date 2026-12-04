@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.resources.ResourceKey;
@@ -63,7 +64,6 @@ public final class ShadowDash {
 
 	/** 一次技能的全部状态 */
 	private static final class State {
-		private final boolean darkArts;
 		private final ItemStack weapon;
 		/** 1.8.4：技能启动瞬间的玩家坐标（Y 取 +1.0 的胸口高度）—— 判定期玩家高速移动，起点必须是快照 */
 		private final Vec3 origin;
@@ -89,9 +89,8 @@ public final class ShadowDash {
 		private LivingEntity lastQualifiedSlash;
 		private boolean robeBreakPending;
 
-		private State(boolean darkArts, ItemStack weapon, int durationTicks, Vec3 origin,
+		private State(ItemStack weapon, int durationTicks, Vec3 origin,
 				ResourceKey<Level> dimension) {
-			this.darkArts = darkArts;
 			this.weapon = weapon;
 			this.remaining = Math.max(1, durationTicks);
 			this.origin = origin;
@@ -110,17 +109,14 @@ public final class ShadowDash {
 	/**
 	 * 按下右键触发技能。
 	 *
-	 * @param darkArts true = 暗仪刺刀（2 秒 / 2 倍）；false = 旧的献祭匕首档（1 秒 / 1 倍），
-	 *                 自 1.8.2 起已无调用方，仅保留以便旧配置与自检继续可用
 	 * @return true 表示这次真的开始了技能
 	 */
-	public static boolean tryStart(ServerPlayer player, ItemStack weapon, boolean darkArts) {
+	public static boolean tryStart(ServerPlayer player, ItemStack weapon) {
 		if (player == null || !ReliquaryConfig.enableShadowDash() || HardcoreRevivalCompat.isKnockedOut(player)) {
 			return false;
 		}
-		// 1.7.9：门槛统一（献祭匕首 = 恶魔标记，暗仪刺刀 = 恶魔标记 + 邪恶 700）——
-		// 未达标时整件武器完全禁用，技能连起手都不允许。
-		if (weapon == null || !WeaponGates.qualified(player, weapon.getItem())) {
+		// 暗仪刺刀仍按武器门槛要求恶魔路线及对应邪恶等级。
+		if (weapon == null || !weapon.is(SummyReliquary.DARK_ARTS.get()) || !WeaponGates.qualified(player, weapon.getItem())) {
 			return false;
 		}
 		if (ACTIVE.containsKey(player.getUUID())) {
@@ -129,9 +125,9 @@ public final class ShadowDash {
 		if (player.getCooldowns().isOnCooldown(weapon.getItem())) {
 			return false;
 		}
-		ACTIVE.put(player.getUUID(), new State(darkArts, weapon.copy(),
+		ACTIVE.put(player.getUUID(), new State(weapon.copy(),
 				// 1.7.10：佩戴亚巴顿时技能时长 +1 秒（配置项）
-				Synergies.shadowDashDurationTicks(player, darkArts),
+				Synergies.shadowDashDurationTicks(player),
 				// 1.8.4：起点快照 = 按下右键那一刻的玩家坐标（胸口高度）
 				new Vec3(player.getX(), player.getY() + 1.0D, player.getZ()),
 				player.level().dimension()));
@@ -272,7 +268,7 @@ public final class ShadowDash {
 		if (target != null && state.weapon != null) {
 			base += EnchantmentHelper.getDamageBonus(state.weapon, target.getMobType());
 		}
-		return (float) Math.max(0.0D, base * ReliquaryConfig.shadowDashMultiplier(state.darkArts));
+		return (float) Math.max(0.0D, base * ReliquaryConfig.shadowDashMultiplier());
 	}
 
 	/** 对单个标记目标结算一次基础斩击（完整近战伤害：吃增伤，也吃护甲 / 保护 / 抗性） */
@@ -415,7 +411,7 @@ public final class ShadowDash {
 	private static void spawnAuraParticles(ServerPlayer player) {
 		ServerLevel level = player.serverLevel();
 		level.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY() + 1.0D, player.getZ(),
-				3, 0.35D, 0.5D, 0.35D, 0.01D);
+				4, 0.35D, 0.5D, 0.35D, 0.01D);
 	}
 
 	/** 倒地中断斩击，已开始的技能照常进入冷却。 */

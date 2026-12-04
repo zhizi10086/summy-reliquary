@@ -29,7 +29,7 @@ public final class ReliquaryNetworking {
 	// 18：血债盾恢复为独立结算层，并新增逐 tick 静默扣血时的预期生命值同步
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
-	private static final String VERSION = "20";
+	private static final String VERSION = "21";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),

@@ -77,7 +77,7 @@ final class ReliquaryConfigEntries {
 				entries.add(new Entry(elementPath, value, spec));
 			}
 		});
-		children.sort(java.util.Comparator.comparing(Group::translation));
+		// 两端配置规范按定义顺序保留分组和条目。
 		return new Group(path, SPEC.getLevelTranslationKey(path), SPEC.getLevelComment(path),
 				List.copyOf(entries), List.copyOf(children));
 	}

@@ -27,9 +27,13 @@ public final class DemonShadow {
 	private DemonShadow() {
 	}
 
+	public enum Appearance {
+		VISIBLE, ROBE, DASH
+	}
+
 	public interface State {
-		boolean summyReliquary$hidden();
-		void summyReliquary$hidden(boolean hidden);
+		Appearance summyReliquary$appearance();
+		void summyReliquary$appearance(Appearance appearance);
 		boolean summyReliquary$robeHidden();
 		void summyReliquary$robeHidden(boolean hidden);
 		int summyReliquary$retreatTarget();
@@ -37,7 +41,11 @@ public final class DemonShadow {
 	}
 
 	public static boolean hidden(LivingEntity entity) {
-		return entity instanceof State state && state.summyReliquary$hidden();
+		return appearance(entity) != Appearance.VISIBLE;
+	}
+
+	public static Appearance appearance(LivingEntity entity) {
+		return entity instanceof State state ? state.summyReliquary$appearance() : Appearance.VISIBLE;
 	}
 
 	static boolean robeHidden(ServerPlayer player) {
@@ -96,10 +104,15 @@ public final class DemonShadow {
 			state.summyReliquary$retreatTarget(able && target != null ? target.getId() : -1);
 		}
 		state.summyReliquary$robeHidden(robe);
-		boolean wasHidden = state.summyReliquary$hidden();
-		boolean hidden = robe || (able && ShadowDash.isActive(player));
-		state.summyReliquary$hidden(hidden);
-		if (hidden && !wasHidden) {
+		boolean wasHidden = hidden(player);
+		Appearance appearance = Appearance.VISIBLE;
+		if (able && ShadowDash.isActive(player)) {
+			appearance = Appearance.DASH;
+		} else if (robe) {
+			appearance = Appearance.ROBE;
+		}
+		state.summyReliquary$appearance(appearance);
+		if (appearance != Appearance.VISIBLE && !wasHidden) {
 			for (Mob mob : player.serverLevel().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(64.0D))) {
 				clearAggro(mob);
 			}
