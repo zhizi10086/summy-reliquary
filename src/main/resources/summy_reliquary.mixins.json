@@ -6,6 +6,9 @@
   "refmap": "summy-reliquary.refmap.json",
   "mixins": [
     "LivingEntityMixin",
+    "ShadowPlayerMixin",
+    "ShadowTargetingMixin",
+    "ShadowWardenMixin",
     "PlayerCooldownMixin",
     "ItemCooldownsAccess",
     "ItemCooldownEntryAccess",
@@ -23,6 +26,7 @@
     "CraftingRecipeMixin"
   ],
   "client": [
+    "ShadowEntityRendererMixin",
     "HumanoidModelMixin",
     "HeldItemFeatureRendererMixin",
     "ItemInHandRendererMixin",

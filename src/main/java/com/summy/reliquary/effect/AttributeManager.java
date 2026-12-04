@@ -208,10 +208,10 @@ public final class AttributeManager {
 				deathForm ? ReliquaryConfig.lifeDeathAttackSpeedPercent() / 100.0D : 0.0D,
 				AttributeModifier.Operation.MULTIPLY_TOTAL);
 
-		// 五芒星（护符栏，1.5.8）：近战伤害 +1（卸下即回收）
+		// 五芒星在非恶魔路线保留固定攻击力，恶魔路线改由隐身伤害入口结算。
 		boolean pentagramWorn = CurioHelper.wears(entity, SummyReliquary.PENTAGRAM.get());
 		apply(entity, Attributes.ATTACK_DAMAGE, PENTAGRAM_DAMAGE, "pentagram_attack_damage",
-				pentagramWorn ? ReliquaryConfig.pentagramAttackDamage() : 0.0D,
+				pentagramWorn && !PlayerFlags.isDemon(entity) ? ReliquaryConfig.pentagramAttackDamage() : 0.0D,
 				AttributeModifier.Operation.ADDITION);
 
 		// 恶魔契约（1.6.0）：攻速 = 16% + 邪恶度加成；生命 / 移速 = 每条生效诅咒 2%

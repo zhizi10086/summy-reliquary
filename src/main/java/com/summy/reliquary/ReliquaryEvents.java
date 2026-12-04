@@ -4,6 +4,7 @@ import com.summy.reliquary.command.ReliquaryCommand;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.AttributeManager;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
+import com.summy.reliquary.effect.DemonShadow;
 import com.summy.reliquary.effect.HardcoreRevivalState;
 import com.summy.reliquary.effect.SpearCombat;
 import com.summy.reliquary.effect.DeathImmunity;
@@ -179,6 +180,7 @@ public final class ReliquaryEvents {
 		// 伤害池（1.6.4）：清掉跨 tick 还没结算的"临时并入吸收值"残留
 		com.summy.reliquary.effect.DamagePools.tickPlayer(player);
 		HardcoreRevivalState.tick(player);
+		DemonShadow.tick(player);
 		if (HardcoreRevivalCompat.isKnockedOut(player)) {
 			return;
 		}
@@ -709,10 +711,19 @@ public final class ReliquaryEvents {
 		}
 	}
 
+	@SubscribeEvent
+	public static void onShadowTargetLeave(net.minecraftforge.event.entity.EntityLeaveLevelEvent event) {
+		if (event.getEntity() instanceof LivingEntity target) {
+			DemonShadow.removeTarget(target);
+		}
+	}
+
 	/** 换维度后重新同步客户端显示 */
 	@SubscribeEvent
 	public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
+			com.summy.reliquary.effect.ShadowDash.endForDimensionChange(player);
+			DemonShadow.refresh(player);
 			com.summy.reliquary.effect.LifeDeath.syncDisplayState(player);
 			com.summy.reliquary.effect.BloodDebtAltar.sync(player);
 			RevelationTracker.sync(player);
@@ -835,12 +846,22 @@ public final class ReliquaryEvents {
 		}
 	}
 
-	/** 狱火机制由实体 tick 驱动，不依赖视觉 MobEffect 是否被免疫或清除。 */
+	@SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+	public static void onShadowTargetChange(net.minecraftforge.event.entity.living.LivingChangeTargetEvent event) {
+		if (event.getEntity() instanceof net.minecraft.world.entity.Mob && DemonShadow.hidden(event.getNewTarget())) {
+			event.setCanceled(true);
+		}
+	}
+
+	/** 实体服务端 tick 更新狱火与暗影仇恨。 */
 	@SubscribeEvent
 	public static void onLivingTickHellfire(
 			net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event) {
 		if (!event.getEntity().level().isClientSide()) {
 			com.summy.reliquary.effect.HellfireState.tick(event.getEntity());
+			if (event.getEntity() instanceof net.minecraft.world.entity.Mob mob) {
+				DemonShadow.clearAggro(mob);
+			}
 		}
 	}
 

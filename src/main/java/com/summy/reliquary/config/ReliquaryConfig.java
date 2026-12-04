@@ -289,6 +289,7 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.BooleanValue LOG_BROKEN_HEART_DROP_CHECKS;
 	/** 五芒星：近战伤害加成 */
 	private static final ForgeConfigSpec.DoubleValue PENTAGRAM_ATTACK_DAMAGE;
+	private static final ForgeConfigSpec.DoubleValue PENTAGRAM_SHADOW_MULTIPLIER;
 	/** 五芒星：累计持有多少秒后触发那句聊天消息 */
 	private static final ForgeConfigSpec.IntValue PENTAGRAM_MESSAGE_SECONDS;
 	/** 恶魔交易：总开关 */
@@ -337,6 +338,7 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.DoubleValue ROBE_BLACK_HEARTS;
 	/** 仪式法袍：攻击力加成（加法） */
 	private static final ForgeConfigSpec.DoubleValue ROBE_ATTACK_DAMAGE;
+	private static final ForgeConfigSpec.IntValue ROBE_SHADOW_LIGHT;
 	/** 仪式法袍：佩戴时的邪恶每日衰减 */
 	private static final ForgeConfigSpec.DoubleValue ROBE_DAILY_DECAY;
 	/** 撒旦圣经：总开关 */
@@ -1331,6 +1333,9 @@ public final class ReliquaryConfig {
 		ROBE_BLACK_HEARTS = builder.comment("仪式法袍提供的额外黑心数量")
 				.translation("config.summy_reliquary.option.demon_pact.robe_black_hearts")
 				.defineInRange("robe_black_hearts", 2.0D, 0.0D, 100.0D);
+		ROBE_SHADOW_LIGHT = builder.comment("仪式法袍可隐身的最高亮度")
+				.translation("config.summy_reliquary.option.demon_pact.robe_shadow_light")
+				.defineInRange("robe_shadow_light", 7, 0, 15);
 		ROBE_ATTACK_DAMAGE = builder.comment("仪式法袍的攻击力加成（点）")
 				.translation("config.summy_reliquary.option.demon_pact.robe_attack_damage")
 				.defineInRange("robe_attack_damage", 2.0D, 0.0D, 1024.0D);
@@ -1578,8 +1583,11 @@ public final class ReliquaryConfig {
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.demon_path.pentagram")
-				.comment("五芒星是护符栏位饰品，可增加近战伤害，也是签订恶魔契约的凭证。").push("pentagram");
-		PENTAGRAM_ATTACK_DAMAGE = builder.comment("佩戴时的近战伤害加成（点）")
+				.comment("五芒星是护符栏位饰品，可提升攻击伤害，也是签订恶魔契约的凭证。").push("pentagram");
+		PENTAGRAM_SHADOW_MULTIPLIER = builder.comment("恶魔路线隐身时的主动攻击伤害倍率")
+				.translation("config.summy_reliquary.option.pentagram.shadow_multiplier")
+				.defineInRange("shadow_multiplier", 1.75D, 1.0D, 10.0D);
+		PENTAGRAM_ATTACK_DAMAGE = builder.comment("未走恶魔路线时的攻击力加成（点）")
 				.translation("config.summy_reliquary.option.pentagram.attack_damage")
 				.defineInRange("attack_damage", 1.0D, 0.0D, 1024.0D);
 		PENTAGRAM_MESSAGE_SECONDS = builder.comment("触发首次交易提示所需的累计持有时间（秒）")
@@ -3128,6 +3136,14 @@ public final class ReliquaryConfig {
 	// ==================== 五芒星（1.5.8） ====================
 
 	/** 五芒星：佩戴时的近战伤害加成（默认 +1） */
+	public static int robeShadowLight() {
+		return intOr(ROBE_SHADOW_LIGHT, 7);
+	}
+
+	public static double pentagramShadowMultiplier() {
+		return doubleOr(PENTAGRAM_SHADOW_MULTIPLIER, 1.75D);
+	}
+
 	public static double pentagramAttackDamage() {
 		return doubleOr(PENTAGRAM_ATTACK_DAMAGE, 1.0D);
 	}

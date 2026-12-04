@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "summy-reliquary-apocrypha:apoptosis_element",
+      "required": false
+    }
+  ]
+}

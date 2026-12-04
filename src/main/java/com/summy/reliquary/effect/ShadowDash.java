@@ -86,6 +86,8 @@ public final class ShadowDash {
 		private final Map<UUID, Float> values = new LinkedHashMap<>();
 		/** 强力斩击的伤害＝上述理论值之和 */
 		private float heavyDamage;
+		private LivingEntity lastQualifiedSlash;
+		private boolean robeBreakPending;
 
 		private State(boolean darkArts, ItemStack weapon, int durationTicks, Vec3 origin,
 				ResourceKey<Level> dimension) {
@@ -99,8 +101,6 @@ public final class ShadowDash {
 	}
 
 	private static final Map<UUID, State> ACTIVE = new HashMap<>();
-	/** 强力斩击期间 > 0：跳过所有增伤乘区（服务端同线程同步调用，用计数器即可） */
-	private static int heavyDepth;
 
 	private ShadowDash() {
 	}
@@ -120,7 +120,7 @@ public final class ShadowDash {
 		}
 		// 1.7.9：门槛统一（献祭匕首 = 恶魔标记，暗仪刺刀 = 恶魔标记 + 邪恶 700）——
 		// 未达标时整件武器完全禁用，技能连起手都不允许。
-		if (weapon != null && !WeaponGates.qualified(player, weapon.getItem())) {
+		if (weapon == null || !WeaponGates.qualified(player, weapon.getItem())) {
 			return false;
 		}
 		if (ACTIVE.containsKey(player.getUUID())) {
@@ -136,6 +136,7 @@ public final class ShadowDash {
 				new Vec3(player.getX(), player.getY() + 1.0D, player.getZ()),
 				player.level().dimension()));
 		// 技能期间禁用 V 键射线：开始时就打断可能在进行的蓄力
+		DemonShadow.refresh(player);
 		RevelationBeam.setCharging(player, false);
 		AttributeManager.applyModifier(player, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER,
 				"shadow_dash_movement", ReliquaryConfig.shadowDashMovementPercent() / 100.0D,
@@ -155,7 +156,7 @@ public final class ShadowDash {
 
 	/** 强力斩击期间：让伤害跳过所有增伤乘区 */
 	public static boolean suppressOutgoingBonus() {
-		return heavyDepth > 0;
+		return ShadowStrikes.finisher();
 	}
 
 	// ==================== 每 tick 推进 ====================
@@ -175,7 +176,7 @@ public final class ShadowDash {
 			}
 			State state = entry.getValue();
 			// 技能途中死亡：直接收尾（照常写冷却，避免用死亡重置技能）
-			if (!player.isAlive()) {
+			if (!player.isAlive() || !player.level().dimension().equals(state.dimension)) {
 				iterator.remove();
 				finish(player, state);
 				continue;
@@ -208,7 +209,11 @@ public final class ShadowDash {
 				state.resolveDelay = Math.max(0, ReliquaryConfig.shadowDashResolveIntervalTicks() - 1);
 				continue;
 			}
-			heavySlash(player, state);
+			if (state.lastQualifiedSlash != null) {
+				heavySlash(player, state);
+			} else {
+				DemonPact.triggerShatterDamage(player);
+			}
 			iterator.remove();
 			finish(player, state);
 		}
@@ -275,7 +280,14 @@ public final class ShadowDash {
 		if (damage <= 0.0F) {
 			return;
 		}
-		target.hurt(player.damageSources().playerAttack(player), damage);
+		var source = player.damageSources().playerAttack(player);
+		var previous = ShadowStrikes.beginSlash(target, source, false);
+		try {
+			// 保留 SE 所用的原版 hurt 注入点。
+			target.hurt(source, damage);
+		} finally {
+			ShadowStrikes.endSlash(previous);
+		}
 		ServerLevel level = player.serverLevel();
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK,
 				target.getX(), target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
@@ -295,11 +307,13 @@ public final class ShadowDash {
 				continue;
 			}
 			if (state.heavyDamage > 0.0F) {
-				heavyDepth++;
+				var source = player.damageSources().playerAttack(player);
+				var previous = ShadowStrikes.beginSlash(target, source, true);
 				try {
-					target.hurt(player.damageSources().playerAttack(player), state.heavyDamage);
+					// 保留 SE 所用的原版 hurt 注入点。
+					target.hurt(source, state.heavyDamage);
 				} finally {
-					heavyDepth--;
+					ShadowStrikes.endSlash(previous);
 				}
 			}
 			level.sendParticles(ParticleTypes.SWEEP_ATTACK,
@@ -377,6 +391,11 @@ public final class ShadowDash {
 
 	/** 收尾：关加速、解除无敌（从 ACTIVE 移除由调用方做）、写冷却 */
 	private static void finish(ServerPlayer player, State state) {
+		if (state.robeBreakPending && state.lastQualifiedSlash != null) {
+			DemonShadow.breakRobe(player, state.lastQualifiedSlash);
+		} else {
+			DemonShadow.refresh(player);
+		}
 		AttributeManager.applyModifier(player, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER,
 				"shadow_dash_movement", 0.0D, AttributeModifier.Operation.MULTIPLY_TOTAL);
 		if (state.weapon != null) {
@@ -407,6 +426,13 @@ public final class ShadowDash {
 		}
 	}
 
+	public static void endForDimensionChange(ServerPlayer player) {
+		State state = ACTIVE.remove(player.getUUID());
+		if (state != null) {
+			finish(player, state);
+		}
+	}
+
 	/** 登出 / 清理：撤掉技能与该玩家的一切痕迹 */
 	public static void forget(ServerPlayer player) {
 		if (player == null) {
@@ -422,7 +448,6 @@ public final class ShadowDash {
 	/** 服务器停止：清空全部状态 */
 	public static void clear() {
 		ACTIVE.clear();
-		heavyDepth = 0;
 	}
 
 	// ==================== 自检接口 ====================
@@ -433,6 +458,23 @@ public final class ShadowDash {
 	}
 
 	/** 是否已经进入结算期 */
+	static void recordQualifiedSlash(ServerPlayer player, LivingEntity target) {
+		State state = ACTIVE.get(player.getUUID());
+		if (state != null) {
+			state.lastQualifiedSlash = target;
+		}
+	}
+
+	static boolean deferRobeBreak(ServerPlayer player) {
+		State state = ACTIVE.get(player.getUUID());
+		if (state == null) {
+			return false;
+		}
+		state.robeBreakPending = true;
+		return true;
+	}
+
+	/** 是否已进入结算期 */
 	public static boolean isResolving(ServerPlayer player) {
 		State state = player == null ? null : ACTIVE.get(player.getUUID());
 		return state != null && state.phase == Phase.RESOLVING;

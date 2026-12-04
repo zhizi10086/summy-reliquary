@@ -32,7 +32,7 @@ import java.util.List;
  * 也没有任何获取配方；老存档靠每秒兜底补发一次，也可以用 OP 指令
  * {@code /summyreliquary pentagram <query|grant|reset> <玩家>} 查询与补发。
  *
- * <p>效果只有一条：近战伤害 +1（配置 {@code [pentagram] attack_damage}）。
+ * <p>非恶魔路线增加攻击力，恶魔路线改为暗影隐身期间的攻击倍率。
  * 提示文本里那些「交易」的话只在**累计持有 300 秒**之后出现一次，
  * 之后提示里会一直多出那一行——它是"它在对你说话"。
  */
@@ -79,8 +79,12 @@ public class PentagramItem extends Item implements ICurioItem {
 		}
 		LivingEntity self = ReliquaryTooltips.localPlayer();
 		boolean spoken = PlayerFlags.isPentagramSpoken(self);
-		// 1.5.10：那句 300 秒消息触发后，Shift 描述只留「近战伤害 +x」这一行
-		tooltip.addAll(shiftLines(spoken));
+		if (PlayerFlags.isDemon(self)) {
+			ReliquaryTooltips.statLine(tooltip, com.summy.reliquary.text.ReliquaryFaction.DEMON,
+					"item.summy-reliquary.pentagram.shift.shadow", formatNumber(ReliquaryConfig.pentagramShadowMultiplier()));
+		} else {
+			tooltip.addAll(shiftLines(spoken));
+		}
 		// 那句消息发过之后，提示里会多出"恶魔话语"；按契约状态分三态（见 spokenMode 的说明）。
 		if (spoken) {
 			// 1.7.2：第 4 个参数泛化成"恶魔交易是否已关闭"（已启示 ‖ 已放弃一切 ‖ 持有圣心）

@@ -36,6 +36,7 @@ public final class HardcoreRevivalState {
 		SoulShield.clearGuard(player);
 		DemonPact.clearGuard(player);
 		ShadowDash.onKnockedOut(player);
+		DemonShadow.refresh(player);
 		DivineIntervention.forget(player);
 		player.stopUsingItem();
 

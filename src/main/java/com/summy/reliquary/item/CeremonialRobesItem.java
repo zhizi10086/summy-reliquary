@@ -66,6 +66,8 @@ public class CeremonialRobesItem extends Item implements ICurioItem {
 					"item.summy-reliquary.ceremonial_robes.shift.2", format(ReliquaryConfig.robeAttackDamage()));
 			ReliquaryTooltips.statLine(tooltip, com.summy.reliquary.text.ReliquaryFaction.DEMON,
 					"item.summy-reliquary.ceremonial_robes.shift.3", format(ReliquaryConfig.robeDailyDecay()));
+			ReliquaryTooltips.add(tooltip, Component.translatable("item.summy-reliquary.ceremonial_robes.shift.shadow"));
+			ReliquaryTooltips.add(tooltip, Component.translatable("item.summy-reliquary.ceremonial_robes.shift.retreat"));
 		} else {
 			tooltip.add(ReliquaryTooltips.shiftHint());
 		}
