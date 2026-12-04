@@ -22,7 +22,10 @@ public abstract class ShadowEntityRendererMixin {
 				return;
 			}
 			if (appearance == DemonShadow.Appearance.ROBE) {
-				buffers = RobeRenderLayers.translucent(buffers);
+				try (var translucent = RobeRenderLayers.borrowBuffers()) {
+					original.call(entity, x, y, z, yaw, partialTick, pose, translucent, light);
+				}
+				return;
 			}
 		}
 		original.call(entity, x, y, z, yaw, partialTick, pose, buffers, light);
