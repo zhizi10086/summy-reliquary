@@ -1,6 +1,16 @@
 package com.summy.reliquary.mixin;
 
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
+import com.summy.reliquary.effect.DemonShadow;
+import com.summy.reliquary.effect.ShadowStrikes;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.Mob;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 
 import com.summy.reliquary.client.SpearAnimation;
 import com.summy.reliquary.item.SpearItem;
@@ -20,6 +30,52 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+	@WrapMethod(method = "hurt", require = 1)
+	private boolean summyReliquary$trackShadowStrike(DamageSource source, float amount, Operation<Boolean> original) {
+		LivingEntity self = (LivingEntity) (Object) this;
+		ShadowStrikes.Hit hit = ShadowStrikes.begin(self, source, amount);
+		boolean completed = false;
+		try {
+			boolean result = original.call(source, amount);
+			completed = true;
+			return result;
+		} finally {
+			ShadowStrikes.end(hit, completed);
+		}
+	}
+
+	@WrapOperation(method = "hurt", at = @At(value = "INVOKE",
+			target = "Lnet/neoforged/neoforge/common/CommonHooks;onEntityIncomingDamage(Lnet/minecraft/world/entity/LivingEntity;Lnet/neoforged/neoforge/common/damagesource/DamageContainer;)Z"), require = 1)
+	private boolean summyReliquary$applyShadowMultiplier(LivingEntity target, DamageContainer damage,
+			Operation<Boolean> original) {
+		boolean canceled = original.call(target, damage);
+		if (!canceled) {
+			damage.setNewDamage(ShadowStrikes.beforeCooldown(target, damage.getSource(), damage.getNewDamage()));
+		}
+		return canceled;
+	}
+
+	@WrapOperation(method = "hurt", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/world/damagesource/DamageSource;is(Lnet/minecraft/tags/TagKey;)Z"), require = 1)
+	private boolean summyReliquary$finisherIgnoresCooldown(DamageSource source, TagKey<DamageType> tag,
+			Operation<Boolean> original) {
+		return (tag == DamageTypeTags.BYPASSES_COOLDOWN
+				&& ShadowStrikes.finisher((LivingEntity) (Object) this, source)) || original.call(source, tag);
+	}
+
+	@Inject(method = "setLastHurtByMob", at = @At("HEAD"), cancellable = true, require = 1)
+	private void summyReliquary$ignoreHiddenAggressor(LivingEntity attacker, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if ((Object) this instanceof Mob && DemonShadow.hidden(attacker)) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), require = 1)
+	private void summyReliquary$recordLossBeforeTotem(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+		ShadowStrikes.beforeTotem((LivingEntity) (Object) this, source);
+	}
+
+
 	@Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), cancellable = true)
 	private void summyReliquary$skipDeathProtectionWhileKnockedOut(DamageSource source,
 			CallbackInfoReturnable<Boolean> cir) {

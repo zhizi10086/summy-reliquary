@@ -378,6 +378,7 @@ public class ReliquaryJeiPlugin implements IModPlugin {
 		registration.addItemStackInfo(pageItems("pentagram"),
 				text("pentagram.1",
 						format(com.summy.reliquary.config.ReliquaryConfig.pentagramAttackDamage())),
+				text("pentagram.shadow", format(com.summy.reliquary.config.ReliquaryConfig.pentagramShadowMultiplier())),
 				text("pentagram.2",
 						com.summy.reliquary.config.ReliquaryConfig.pentagramMessageSeconds()),
 				text("pentagram.3"),

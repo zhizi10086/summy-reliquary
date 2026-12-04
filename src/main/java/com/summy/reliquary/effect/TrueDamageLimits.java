@@ -183,6 +183,7 @@ public final class TrueDamageLimits {
 				target.die(source);
 			}
 		}
+		ShadowStrikes.afterTopUp(target, source, absorptionUsed + healthUsed);
 		return absorptionUsed + healthUsed;
 	}
 

@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:thorns",
+    "minecraft:wither",
+    "minecraft:on_fire",
+    "summy-reliquary:pact_shatter",
+    "summy-reliquary:hellfire",
+    "summy-reliquary:abyss_aura",
+    "summy-reliquary:godhead_aura",
+    "summy-reliquary:holy_light",
+    "summy-reliquary:holy_light_burst",
+    "summy-reliquary:sacred_verdict_bonus",
+    "summy-reliquary:divine_intervention_reflect",
+    "summy-reliquary:hex_transfer",
+    {
+      "id": "summy_enchantment:execution",
+      "required": false
+    }
+  ]
+}
