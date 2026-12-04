@@ -517,6 +517,8 @@ public class SummyReliquary {
 
 		ReliquaryConfigMigration.migrate(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
+		modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+				event.enqueueWork(com.summy.reliquary.compat.HardcoreRevivalCompat::registerEvents));
 
 		LOGGER.info("[Summy Reliquary] 初始化完成（Forge + Curios）");
 	}

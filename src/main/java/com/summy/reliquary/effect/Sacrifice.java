@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.core.registries.Registries;
@@ -109,7 +110,7 @@ public final class Sacrifice {
 	 */
 	public static boolean tryUse(ServerPlayer player) {
 		if (player == null || !ReliquaryConfig.enableSacrifice()
-				|| player.isSpectator() || player.isDeadOrDying()) {
+				|| player.isSpectator() || player.isDeadOrDying() || HardcoreRevivalCompat.isKnockedOut(player)) {
 			return false;
 		}
 		if (player.getCooldowns().isOnCooldown(SummyReliquary.SACRIFICIAL_DAGGER.get())) {

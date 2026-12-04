@@ -1,5 +1,7 @@
 package com.summy.reliquary.mixin;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.summy.reliquary.client.SpearAnimation;
 import com.summy.reliquary.item.SpearItem;
@@ -20,6 +22,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+	@Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), cancellable = true)
+	private void summyReliquary$skipDeathProtectionWhileKnockedOut(DamageSource source,
+			CallbackInfoReturnable<Boolean> cir) {
+		if (HardcoreRevivalCompat.bypassesReliquary((LivingEntity) (Object) this, source)) {
+			cir.setReturnValue(false);
+		}
+	}
+
 	@Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
 	private void summyReliquary$recordDeathProtection(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
 		if (cir.getReturnValueZ()) {

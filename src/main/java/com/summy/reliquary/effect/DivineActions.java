@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -21,6 +23,9 @@ public final class DivineActions {
 
 	/** 服务端处理一次 X 键 */
 	public static void perform(ServerPlayer player) {
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		if (player == null) {
 			return;
 		}

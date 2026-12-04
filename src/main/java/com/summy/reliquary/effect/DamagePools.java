@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.mojang.authlib.GameProfile;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
@@ -216,7 +218,8 @@ public final class DamagePools {
 	 * @return true 表示这次介入了
 	 */
 	public static boolean prepare(LivingHurtEvent event) {
-		if (!(event.getEntity() instanceof ServerPlayer player)) {
+		if (!(event.getEntity() instanceof ServerPlayer player)
+				|| HardcoreRevivalCompat.bypassesReliquary(player, event.getSource())) {
 			return false;
 		}
 		if (event.isCanceled() || event.getAmount() <= 0.0F || player.isDeadOrDying()) {
@@ -379,6 +382,9 @@ public final class DamagePools {
 	 * 那次减法会被原版钳到 0，**不会额外扣任何东西**（已核字节码）。
 	 */
 	public static void applyToHealthDamage(LivingDamageEvent event) {
+		if (HardcoreRevivalCompat.bypassesReliquary(event.getEntity(), event.getSource())) {
+			return;
+		}
 		if (writebackProbePlayer != null && event.getEntity() == writebackProbePlayer) {
 			writebackProbeEvents++;
 			writebackProbeAmountBefore = event.getAmount();

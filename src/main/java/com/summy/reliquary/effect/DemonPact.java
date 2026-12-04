@@ -1395,6 +1395,10 @@ public final class DemonPact {
 		}
 	}
 
+	static void clearGuard(ServerPlayer player) {
+		GUARD_UNTIL.remove(player.getUUID());
+	}
+
 	/** 玩家登录：开启本次登录的首次吸血诊断机会。 */
 	public static void onLoggedIn(ServerPlayer player) {
 		if (player != null) {

@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.compat.SummyThreatShieldCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
@@ -159,7 +161,8 @@ public final class TrueDamageLimits {
 
 	/** 先消耗剩余吸收，再扣生命。补差致死时执行原版不死保护和原始伤源死亡结算。 */
 	private static float applyTopUp(LivingEntity target, DamageSource source, float shortfall) {
-		if (shortfall <= MIN_SHORTFALL || !target.isAlive()) {
+		if (shortfall <= MIN_SHORTFALL || !target.isAlive()
+				|| HardcoreRevivalCompat.bypassesReliquary(target, source)) {
 			return 0.0F;
 		}
 		float absorptionBefore = target.getAbsorptionAmount();

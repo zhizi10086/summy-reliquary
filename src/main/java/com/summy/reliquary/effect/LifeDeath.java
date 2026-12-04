@@ -1,5 +1,7 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.slot.ReliquarySlots;
@@ -49,8 +51,6 @@ public final class LifeDeath {
 			TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation(SummyReliquary.NAMESPACE, "bosses"));
 	private static final ResourceKey<DamageType> REVIVAL_FAILURE_DAMAGE =
 			ResourceKey.create(Registries.DAMAGE_TYPE, SummyReliquary.id("life_death_failure"));
-	private static final ResourceKey<DamageType> HARDCORE_REVIVAL_FINAL_DAMAGE =
-			ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation("hardcorerevival", "not_rescued_in_time"));
 	/** 转形态后的统一 2 秒完全无敌窗口 */
 	private static final Map<UUID, Long> GUARD_UNTIL = new HashMap<>();
 	/** 正在执行死形态到期处决的玩家；只跳过生死逆转自身，不跳其它免死。 */
@@ -121,12 +121,7 @@ public final class LifeDeath {
 	}
 
 	public static boolean isGuarded(LivingEntity entity, DamageSource source) {
-		return isGuarded(entity) && !isHardcoreRevivalFinalDamage(source);
-	}
-
-	// HR 的接受死亡和救援超时共用此伤害类型。首次倒地仍走原有伤害流程。
-	private static boolean isHardcoreRevivalFinalDamage(DamageSource source) {
-		return source.is(HARDCORE_REVIVAL_FINAL_DAMAGE);
+		return isGuarded(entity) && !HardcoreRevivalCompat.bypassesReliquary(entity, source);
 	}
 
 	/** 物品图标与提示的权威显示值；标记缺失时回退到客户端同步位。 */
@@ -170,7 +165,7 @@ public final class LifeDeath {
 	 * 致死拦截入口。只在生形态、佩戴饰品且复活冷却已结束时转形态并取消这一击。
 	 */
 	public static boolean tryNullify(ServerPlayer player, DamageSource source) {
-		if (isHardcoreRevivalFinalDamage(source) || EXPIRING.contains(player.getUUID())
+		if (HardcoreRevivalCompat.bypassesReliquary(player, source) || EXPIRING.contains(player.getUUID())
 				|| !wears(player) || PlayerFlags.isDeathForm(player)
 				|| PlayerFlags.lifeDeathCooldownUntil(player) > player.serverLevel().getGameTime()) {
 			return false;
@@ -181,7 +176,7 @@ public final class LifeDeath {
 
 	/** R 键：生形态主动进入死形态；死形态禁用。 */
 	public static boolean activate(ServerPlayer player) {
-		if (!wears(player)) {
+		if (HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)) {
 			return false;
 		}
 		if (PlayerFlags.isDeathForm(player)) {
@@ -246,7 +241,7 @@ public final class LifeDeath {
 			EXPIRING.remove(player.getUUID());
 		}
 		// 被神性 / 亚巴顿 / 灵台免死等其它机制救下时，视为这次死形态已消耗。
-		if (!player.isDeadOrDying() && player.isAlive()) {
+		if (!player.isDeadOrDying() && player.isAlive() && !HardcoreRevivalCompat.isKnockedOut(player)) {
 			PlayerFlags.setLifeDeathCooldownPending(player, false);
 			PlayerFlags.setLifeDeathCooldownUntil(player,
 					now + ReliquaryConfig.lifeDeathCooldownTicks());
@@ -301,6 +296,21 @@ public final class LifeDeath {
 		updateHud(killer, now);
 	}
 
+	/** 死形态到期的伤害可在同一调用栈内触发 HR 倒地。先登记完整冷却，再由倒地状态保存。 */
+	static void onKnockedOut(ServerPlayer player) {
+		boolean usedLifeDeath = PlayerFlags.deathFormStartedAt(player) > 0L || PlayerFlags.lifeDeathCooldownPending(player);
+		GUARD_UNTIL.remove(player.getUUID());
+		if (usedLifeDeath) {
+			PlayerFlags.setLifeDeathCooldownPending(player, true);
+			PlayerFlags.setDeathForm(player, 0L, 0);
+			PlayerFlags.setLifeDeathCooldownUntil(player,
+					player.serverLevel().getGameTime() + ReliquaryConfig.lifeDeathCooldownTicks());
+			AttributeManager.apply(player);
+		}
+		updateEquippedDisplay(player, false);
+		RevelationTracker.sync(player);
+	}
+
 	public static void onPlayerDeath(ServerPlayer player) {
 		boolean hadDeathForm = PlayerFlags.deathFormStartedAt(player) > 0L
 				&& PlayerFlags.deathFormDuration(player) > 0;
@@ -341,6 +351,9 @@ public final class LifeDeath {
 	}
 
 	public static void onUnequip(ServerPlayer player) {
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
 		if (PlayerFlags.isDeathForm(player)) {
 			long now = player.serverLevel().getGameTime();
 			PlayerFlags.setLifeDeathCooldownPending(player, true);
@@ -358,7 +371,7 @@ public final class LifeDeath {
 			} finally {
 				EXPIRING.remove(player.getUUID());
 			}
-			if (!player.isDeadOrDying() && player.isAlive()) {
+			if (!player.isDeadOrDying() && player.isAlive() && !HardcoreRevivalCompat.isKnockedOut(player)) {
 				PlayerFlags.setLifeDeathCooldownPending(player, false);
 				PlayerFlags.setLifeDeathCooldownUntil(player,
 						now + ReliquaryConfig.lifeDeathCooldownTicks());
@@ -379,6 +392,11 @@ public final class LifeDeath {
 	 */
 	public static void syncDisplayState(ServerPlayer player) {
 		clearLegacyReturnState(player);
+		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+			updateEquippedDisplay(player, false);
+			updateHud(player, player.serverLevel().getGameTime());
+			return;
+		}
 		if (PlayerFlags.lifeDeathCooldownPending(player)) {
 			onRespawn(player);
 			return;

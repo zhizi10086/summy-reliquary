@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleTypes;
@@ -114,7 +115,7 @@ public final class ShadowDash {
 	 * @return true 表示这次真的开始了技能
 	 */
 	public static boolean tryStart(ServerPlayer player, ItemStack weapon, boolean darkArts) {
-		if (player == null || !ReliquaryConfig.enableShadowDash()) {
+		if (player == null || !ReliquaryConfig.enableShadowDash() || HardcoreRevivalCompat.isKnockedOut(player)) {
 			return false;
 		}
 		// 1.7.9：门槛统一（献祭匕首 = 恶魔标记，暗仪刺刀 = 恶魔标记 + 邪恶 700）——
@@ -396,6 +397,14 @@ public final class ShadowDash {
 		ServerLevel level = player.serverLevel();
 		level.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY() + 1.0D, player.getZ(),
 				3, 0.35D, 0.5D, 0.35D, 0.01D);
+	}
+
+	/** 倒地中断斩击，已开始的技能照常进入冷却。 */
+	static void onKnockedOut(ServerPlayer player) {
+		State state = ACTIVE.remove(player.getUUID());
+		if (state != null) {
+			finish(player, state);
+		}
 	}
 
 	/** 登出 / 清理：撤掉技能与该玩家的一切痕迹 */

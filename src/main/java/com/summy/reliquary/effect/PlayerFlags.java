@@ -583,8 +583,50 @@ public final class PlayerFlags {
 	}
 
 	/** 亚巴顿：复活冷却到期时间（game tick；0 或不含该键 = 可用） */
+	private static final String FROZEN_COOLDOWNS = "hr_frozen_cooldowns";
+	private static final String[] FREEZABLE_COOLDOWNS = {
+			ABADDON_REVIVE_READY_AT, BETRAYAL_COOLDOWN_UNTIL, OATH_COOLDOWN_UNTIL, LIFE_DEATH_COOLDOWN_UNTIL
+	};
+
+	static CompoundTag frozenCooldowns(ServerPlayer player) {
+		CompoundTag data = root(player);
+		return data.contains(FROZEN_COOLDOWNS, CompoundTag.TAG_COMPOUND)
+				? data.getCompound(FROZEN_COOLDOWNS) : null;
+	}
+
+	static CompoundTag freezeCooldowns(ServerPlayer player, long now) {
+		CompoundTag data = mutableRoot(player);
+		CompoundTag frozen = new CompoundTag();
+		for (String key : FREEZABLE_COOLDOWNS) {
+			frozen.putLong(key, Math.max(0L, data.getLong(key) - now));
+		}
+		data.put(FROZEN_COOLDOWNS, frozen);
+		return frozen;
+	}
+
+	static CompoundTag resumeCooldowns(ServerPlayer player, long now) {
+		CompoundTag data = mutableRoot(player);
+		CompoundTag frozen = data.getCompound(FROZEN_COOLDOWNS);
+		data.remove(FROZEN_COOLDOWNS);
+		for (String key : FREEZABLE_COOLDOWNS) {
+			long remaining = frozen.getLong(key);
+			data.putLong(key, remaining > 0L ? now + remaining : 0L);
+		}
+		return frozen;
+	}
+
+	private static long cooldownUntil(LivingEntity entity, String key) {
+		if (entity instanceof ServerPlayer player) {
+			CompoundTag frozen = frozenCooldowns(player);
+			if (frozen != null) {
+				long remaining = frozen.getLong(key);
+				return remaining > 0L ? player.serverLevel().getGameTime() + remaining : 0L;
+			}
+		}
+		return entity == null ? 0L : root(entity).getLong(key);
+	}
 	public static long abaddonReviveReadyAt(LivingEntity entity) {
-		return entity == null ? 0L : root(entity).getLong(ABADDON_REVIVE_READY_AT);
+		return cooldownUntil(entity, ABADDON_REVIVE_READY_AT);
 	}
 
 	public static void setAbaddonReviveReadyAt(ServerPlayer player, long value) {
@@ -592,7 +634,7 @@ public final class PlayerFlags {
 	}
 
 	public static long betrayalCooldownUntil(LivingEntity entity) {
-		return entity == null ? 0L : root(entity).getLong(BETRAYAL_COOLDOWN_UNTIL);
+		return cooldownUntil(entity, BETRAYAL_COOLDOWN_UNTIL);
 	}
 
 	public static void setBetrayalCooldownUntil(ServerPlayer player, long value) {
@@ -602,7 +644,7 @@ public final class PlayerFlags {
 	// ==================== 誓约主动饰品（2.3） ====================
 
 	public static long oathCooldownUntil(LivingEntity entity) {
-		return entity == null ? 0L : root(entity).getLong(OATH_COOLDOWN_UNTIL);
+		return cooldownUntil(entity, OATH_COOLDOWN_UNTIL);
 	}
 
 	public static void setOathCooldownUntil(ServerPlayer player, long value) {
@@ -669,7 +711,7 @@ public final class PlayerFlags {
 	}
 
 	public static long lifeDeathCooldownUntil(LivingEntity entity) {
-		return entity == null ? 0L : root(entity).getLong(LIFE_DEATH_COOLDOWN_UNTIL);
+		return cooldownUntil(entity, LIFE_DEATH_COOLDOWN_UNTIL);
 	}
 
 	public static void setLifeDeathCooldownUntil(ServerPlayer player, long value) {

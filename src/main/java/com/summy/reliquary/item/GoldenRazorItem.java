@@ -1,5 +1,6 @@
 package com.summy.reliquary.item;
 
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.entity.ThrownRazor;
 import net.minecraft.network.chat.Component;
@@ -43,7 +44,7 @@ public class GoldenRazorItem extends Item {
 			return InteractionResultHolder.pass(stack);
 		}
 		// 0.5 秒（默认 10 tick）投掷间隔：冷却中直接拒绝
-		if (player.getCooldowns().isOnCooldown(this)) {
+		if (HardcoreRevivalCompat.isKnockedOut(player) || player.getCooldowns().isOnCooldown(this)) {
 			return InteractionResultHolder.fail(stack);
 		}
 		if (level.isClientSide()) {
