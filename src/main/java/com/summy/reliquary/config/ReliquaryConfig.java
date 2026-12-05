@@ -1112,7 +1112,7 @@ public final class ReliquaryConfig {
 				.defineInRange("holy_light_radius", 1.75D, 0.0D, 64.0D);
 		HOLY_LIGHT_SECONDARY_PERCENT = builder.comment("次目标承受的圣光余波或投掷强化比例（%）")
 				.translation("config.summy_reliquary.option.holy_light.holy_light_secondary_percent")
-				.defineInRange("holy_light_secondary_percent", 85, 0, 100);
+				.defineInRange("holy_light_secondary_percent", 80, 0, 100);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.angel_path.holy_mantle")
@@ -2698,7 +2698,7 @@ public final class ReliquaryConfig {
 	}
 
 	public static int holyLightSecondaryPercent() {
-		return intOr(HOLY_LIGHT_SECONDARY_PERCENT, 85);
+		return intOr(HOLY_LIGHT_SECONDARY_PERCENT, 80);
 	}
 
 	/** 两把长矛触发圣光的基础概率（%）。 */
