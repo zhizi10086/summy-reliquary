@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.fml.ModList;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -108,6 +109,11 @@ public final class SummyReliquaryClient {
 		}
 
 		@SubscribeEvent
+		public static void onRegisterShaders(RegisterShadersEvent event) throws java.io.IOException {
+			SacredVerdictBlastRenderer.registerShader(event);
+		}
+
+		@SubscribeEvent
 		public static void onClientSetup(FMLClientSetupEvent event) {
 			// 由模组列表创建配置页，主菜单和暂停菜单共用入口。
 			ModList.get().getModContainerById(SummyReliquary.MOD_ID).orElseThrow()
@@ -120,6 +126,7 @@ public final class SummyReliquaryClient {
 			CuriosRendererRegistry.register(SummyReliquary.BANG_BANG_HALO.get(), BangBangHaloRenderer::new);
 			// 启示之光的光柱渲染器（通用代码只通过 ClientRenderHooks 回调）
 			ClientRenderHooks.beamSink = RevelationBeamRenderer::receive;
+			ClientRenderHooks.verdictBlastSink = SacredVerdictBlastRenderer::receive;
 			// 恶魔交易签约：播一次"不死图腾动画"，但贴图换成五芒星（1.5.9）
 			ClientRenderHooks.itemActivationSink = () -> Minecraft.getInstance().gameRenderer
 					.displayItemActivation(new net.minecraft.world.item.ItemStack(

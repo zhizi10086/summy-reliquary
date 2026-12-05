@@ -1,6 +1,7 @@
 package com.summy.reliquary.client;
 
 import com.summy.reliquary.net.RevelationBeamMessage;
+import com.summy.reliquary.net.SacredVerdictBlastMessage;
 
 import java.util.function.Consumer;
 
@@ -14,6 +15,9 @@ import java.util.function.Consumer;
  * <p>本类本身**不引用任何客户端类型**，在服务端加载是安全的。
  */
 public final class ClientRenderHooks {
+	public static Consumer<SacredVerdictBlastMessage> verdictBlastSink = message -> {
+	};
+
 	/** 客户端初始化后接收光束姿态。 */
 	public static Consumer<RevelationBeamMessage> beamSink = message -> {
 	};

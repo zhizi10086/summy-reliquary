@@ -2,8 +2,9 @@ package com.summy.reliquary.effect;
 
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
+import com.summy.reliquary.net.ReliquaryNetworking;
+import com.summy.reliquary.net.SacredVerdictBlastMessage;
 import com.summy.reliquary.util.CurioHelper;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -324,17 +325,14 @@ public final class SacredVerdict {
 			}
 			return null;
 		});
-		for (int index = 0; index < 96; index++) {
-			double angle = Math.PI * 2.0D * index / 96.0D;
-			double distance = radius * (index % 3 + 1) / 3.0D;
-			level.sendParticles(ParticleTypes.END_ROD,
-					center.x + Math.cos(angle) * distance,
-					center.y + (index % 5) * 0.15D,
-					center.z + Math.sin(angle) * distance,
-					1, 0.02D, 0.02D, 0.02D, 0.01D);
+		// 向施法者与同维度落点附近的观察者发送一次视觉事件。
+		var blast = new SacredVerdictBlastMessage(center, (float) radius);
+		double viewDistance = radius + 64.0D;
+		for (ServerPlayer observer : level.players()) {
+			if (observer == player || observer.distanceToSqr(center) <= viewDistance * viewDistance) {
+				ReliquaryNetworking.sendVerdictBlast(observer, blast);
+			}
 		}
-		level.sendParticles(ParticleTypes.FLASH, center.x, center.y, center.z,
-				1, 0.0D, 0.0D, 0.0D, 0.0D);
 		return true;
 	}
 

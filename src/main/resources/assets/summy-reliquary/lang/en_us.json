@@ -1274,5 +1274,6 @@
   "config.summy_reliquary.option.combat.true_damage_ignores_damage_limits.description": "Restore the portion of true damage removed by a numeric damage cap.",
   "config.summy_reliquary.option.demon_pact.black_hearts.description": "Black hearts gained when you sign the Devil's Deal.",
   "config.summy_reliquary.option.demon_pact.absorption_per_black_heart.description": "Damage one black heart can absorb, in health points.",
-  "config.summy_reliquary.option.demon_pact.black_shatter_invulnerable_seconds.description": "How long you stay invulnerable when your black hearts run out, in seconds."
+  "config.summy_reliquary.option.demon_pact.black_shatter_invulnerable_seconds.description": "How long you stay invulnerable when your black hearts run out, in seconds.",
+  "commands.summy_reliquary.verdict_speed": "Sacred Verdict animation speed: %s×. Applies locally on the next cast."
 }

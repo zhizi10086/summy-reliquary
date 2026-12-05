@@ -2,6 +2,7 @@ package com.summy.reliquary;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.MapCodec;
+import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.config.ReliquaryConfigMigration;
 import com.summy.reliquary.attribute.ReliquaryAttributes;
@@ -523,6 +524,7 @@ public class SummyReliquary {
 
 		ReliquaryConfigMigration.migrate(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		modContainer.registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
+		modContainer.registerConfig(ModConfig.Type.CLIENT, ReliquaryClientConfig.SPEC);
 		modBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
 				event.enqueueWork(com.summy.reliquary.compat.HardcoreRevivalCompat::registerEvents));
 
