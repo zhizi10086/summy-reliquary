@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.ReliquaryNetworking;
+import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -39,9 +40,7 @@ import java.util.UUID;
 /**
  * 「启示之光」：终末天启的长按 V 技能（服务端权威结算）。
  *
- * <p>发射后光束固定在起点与方向上，持续 {@code beam_duration_seconds} 秒（默认 1.5 秒）；期间每
- * {@code beam_damage_interval_seconds} 秒（默认 0.1 秒）对"此刻处在圆柱体内"的生物各结算一次
- * {@code beam_damage_per_tick} 点（默认 7 点）——中途进入就吃、离开就停，站在里面不动最多 15 × 7 = 105 点。
+ * <p>光束随施法者眼位移动并限速转向。照射期间按配置间隔，对碰撞箱与有限圆柱接触的生物结算伤害。
  *
  * <p>伤害类型是自定义的 {@code summy-reliquary:revelation_light}（死亡文案自定义）；
  * "无视护甲/附魔保护/抗性、但仍先扣黄血"由**伤害标签**实现（1.6.4 起：该类型写进原版
@@ -86,6 +85,7 @@ public final class RevelationBeam {
 	private static final Map<BeamKind, Map<UUID, Long>> READY_AT = new EnumMap<>(BeamKind.class);
 	/** 正在进行照射的光束 */
 	private static final List<ActiveBeam> ACTIVE = new ArrayList<>();
+	private static long nextBeamId;
 	/** 正在蓄力的玩家 → 蓄力状态（开始 tick + 超时 tick） */
 	private static final Map<UUID, Charge> CHARGING = new HashMap<>();
 
@@ -414,7 +414,7 @@ public final class RevelationBeam {
 		// 发射瞬间先铺一层粒子 + 枪口闪光；之后的每 tick 由 tickServer 继续补粒子
 		spawnBeamParticles(level, origin, direction, beam.length, beam.radius, kind);
 		level.sendParticles(ParticleTypes.FLASH, origin.x, origin.y, origin.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-		broadcast(level, origin, direction, beam.length, beam.radius, beam.durationTicks, kind);
+		syncViewers(beam, now, true);
 		player.displayClientMessage(Component.translatable(kind.messageKey("fired")), true);
 		SummyReliquary.LOGGER.info("[Summy Reliquary] {} 发射{}：持续 {} 秒、每 {} tick 结算 {} 点",
 				player.getName().getString(),
@@ -433,19 +433,32 @@ public final class RevelationBeam {
 		while (iterator.hasNext()) {
 			ActiveBeam beam = iterator.next();
 			long now = beam.level.getGameTime();
-			// 结算：按固定节奏补齐（服务器卡顿时也不会漏掉次数）
-			while (now >= beam.nextDamageAt && beam.nextDamageAt < beam.endAt) {
-				applyDamageTick(beam, now);
-				beam.nextDamageAt += beam.intervalTicks;
+			ServerPlayer caster = server.getPlayerList().getPlayer(beam.casterId);
+			if (caster != null && caster.isAlive() && caster.serverLevel() == beam.level
+					&& !HardcoreRevivalCompat.isKnockedOut(caster)) {
+				Vec3 oldOrigin = beam.origin;
+				Vec3 oldDirection = beam.direction;
+				if (beam.poseTick != now) {
+					beam.origin = caster.getEyePosition();
+					beam.direction = BeamGeometry.turnTowards(beam.direction, caster.getLookAngle());
+					beam.poseTick = now;
+				}
+				// 沿用原有的到期结算。画面插值不参与命中。
+				while (now >= beam.nextDamageAt && beam.nextDamageAt < beam.endAt) {
+					applyDamageTick(beam);
+					beam.nextDamageAt += beam.intervalTicks;
+				}
+				if (now < beam.endAt) {
+					spawnBeamParticles(beam.level, beam.origin, beam.direction, beam.length, beam.radius, beam.kind);
+					syncViewers(beam, now, !oldOrigin.equals(beam.origin) || !oldDirection.equals(beam.direction));
+					continue;
+				}
 			}
-			// 粒子：整段照射期间每 tick 都补
-			spawnBeamParticles(beam.level, beam.origin, beam.direction, beam.length, beam.radius, beam.kind);
-			if (now >= beam.endAt) {
-				iterator.remove();
-				SummyReliquary.LOGGER.info("[Summy Reliquary] {}结束：结算 {} 次、命中 {} 个目标",
-						beam.kind == BeamKind.DEMON_FLAME ? "恶魔之焰" : "启示之光",
-						beam.ticksApplied, beam.hitTargets.size());
-			}
+			stopVisual(beam);
+			iterator.remove();
+			SummyReliquary.LOGGER.info("[Summy Reliquary] {}结束：结算 {} 次、命中 {} 个目标",
+					beam.kind == BeamKind.DEMON_FLAME ? "恶魔之焰" : "启示之光",
+					beam.ticksApplied, beam.hitTargets.size());
 		}
 	}
 
@@ -514,7 +527,7 @@ public final class RevelationBeam {
 	}
 
 	/** 一次结算：对"此刻在圆柱体内"的生物逐个造成伤害（无视无敌帧） */
-	private static void applyDamageTick(ActiveBeam beam, long now) {
+	private static void applyDamageTick(ActiveBeam beam) {
 		beam.ticksApplied++;
 		for (LivingEntity target : collectTargets(beam)) {
 			// 无视无敌帧，保证 0.1 秒的节奏每一下都生效
@@ -564,21 +577,14 @@ public final class RevelationBeam {
 		return crystals;
 	}
 
-	/** 光柱判定用的外扩包围盒 */
+	/** 圆柱的宽阶段候选区域，保留极薄余量以纳入相切碰撞箱。 */
 	private static AABB beamBox(ActiveBeam beam) {
 		return new AABB(beam.origin, beam.origin.add(beam.direction.scale(beam.length)))
-				.inflate(beam.radius + 1.0D);
+				.inflate(beam.radius + 1.0E-7D);
 	}
 
-	/** 目标中心是否落在光柱圆柱体内（沿轴 0~length、径向 ≤ radius + 半宽） */
-	private static boolean inBeam(ActiveBeam beam, net.minecraft.world.entity.Entity entity) {
-		Vec3 relative = entity.getBoundingBox().getCenter().subtract(beam.origin);
-		double along = relative.dot(beam.direction);
-		if (along < 0.0D || along > beam.length) {
-			return false;
-		}
-		double perpendicular = relative.subtract(beam.direction.scale(along)).length();
-		return perpendicular <= beam.radius + entity.getBbWidth() * 0.5D;
+	private static boolean inBeam(ActiveBeam beam, Entity entity) {
+		return BeamGeometry.intersects(beam.origin, beam.direction, beam.length, beam.radius, entity.getBoundingBox());
 	}
 
 	private static DamageSource damageSource(ServerLevel level, ServerPlayer caster, String path) {
@@ -654,28 +660,48 @@ public final class RevelationBeam {
 		}
 	}
 
-	/** 把光柱广播给附近客户端，用于渲染（含持续时长与种类） */
-	private static void broadcast(ServerLevel level, Vec3 origin, Vec3 direction, double length, double radius,
-			int durationTicks, BeamKind kind) {
-		for (ServerPlayer viewer : level.players()) {
-			double broadcastRadius = ReliquaryConfig.beamBroadcastRadius();
-			if (viewer.distanceToSqr(origin) > broadcastRadius * broadcastRadius) {
-				continue;
+	/** 首次进入范围或束轴变化时发送快照，离开范围时清除光束。 */
+	private static void syncViewers(ActiveBeam beam, long now, boolean changed) {
+		double range = ReliquaryConfig.beamBroadcastRadius();
+		double rangeSquared = range * range;
+		var snapshot = new RevelationBeamMessage(beam.id, beam.origin, beam.direction, (float) beam.length,
+				(float) beam.radius, (int) (beam.endAt - now), beam.kind.ordinal());
+		beam.viewers.removeIf(viewer -> {
+			if (viewer.isRemoved() || viewer.serverLevel() != beam.level) {
+				return true;
 			}
-			ReliquaryNetworking.sendBeam(viewer, origin.x, origin.y, origin.z,
-					(float) direction.x, (float) direction.y, (float) direction.z,
-					(float) length, (float) radius, durationTicks, kind.ordinal());
+			if (viewer.distanceToSqr(beam.origin) <= rangeSquared) {
+				return false;
+			}
+			ReliquaryNetworking.sendBeam(viewer, snapshot.stopped());
+			return true;
+		});
+		for (ServerPlayer viewer : beam.level.players()) {
+			if (viewer.distanceToSqr(beam.origin) <= rangeSquared && (beam.viewers.add(viewer) || changed)) {
+				ReliquaryNetworking.sendBeam(viewer, snapshot);
+			}
 		}
 	}
 
-	/** 一道正在照射的光束（固定在发射点与方向上） */
+	private static void stopVisual(ActiveBeam beam) {
+		var stopped = new RevelationBeamMessage(beam.id, beam.origin, beam.direction, 0, 0, 0, beam.kind.ordinal());
+		for (ServerPlayer viewer : beam.viewers) {
+			if (!viewer.isRemoved() && viewer.serverLevel() == beam.level) {
+				ReliquaryNetworking.sendBeam(viewer, stopped);
+			}
+		}
+	}
+
+	/** 一道随施法者移动和限速转向的光束。 */
 	private static final class ActiveBeam {
+		private final long id = ++nextBeamId;
 		private final BeamKind kind;
 		private final ServerLevel level;
 		private final DamageSource source;
 		private final UUID casterId;
-		private final Vec3 origin;
-		private final Vec3 direction;
+		private Vec3 origin;
+		private Vec3 direction;
+		private long poseTick;
 		private final double length;
 		private final double radius;
 		private final float damagePerTick;
@@ -683,6 +709,7 @@ public final class RevelationBeam {
 		private final long intervalTicks;
 		private final long endAt;
 		private final Set<UUID> hitTargets = new HashSet<>();
+		private final Set<ServerPlayer> viewers = new HashSet<>();
 		private long nextDamageAt;
 		private int ticksApplied;
 
@@ -696,6 +723,7 @@ public final class RevelationBeam {
 			this.casterId = causing == null ? new UUID(0L, 0L) : causing.getUUID();
 			this.origin = origin;
 			this.direction = direction;
+			this.poseTick = now;
 			this.length = length;
 			this.radius = radius;
 			this.damagePerTick = damagePerTick;

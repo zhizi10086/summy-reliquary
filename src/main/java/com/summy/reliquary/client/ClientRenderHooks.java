@@ -1,5 +1,9 @@
 package com.summy.reliquary.client;
 
+import com.summy.reliquary.net.RevelationBeamMessage;
+
+import java.util.function.Consumer;
+
 /**
  * 通用代码 → 客户端渲染的中转。
  *
@@ -10,14 +14,8 @@ package com.summy.reliquary.client;
  * <p>本类本身**不引用任何客户端类型**，在服务端加载是安全的。
  */
 public final class ClientRenderHooks {
-	/** 光柱渲染回调 */
-	public interface BeamSink {
-		void spawn(double x, double y, double z, float dirX, float dirY, float dirZ,
-				float length, float radius, int durationTicks, int kind);
-	}
-
-	/** 默认什么都不做；客户端初始化时会被替换为真正的渲染器 */
-	public static BeamSink beamSink = (x, y, z, dirX, dirY, dirZ, length, radius, durationTicks, kind) -> {
+	/** 客户端初始化后接收光束姿态。 */
+	public static Consumer<RevelationBeamMessage> beamSink = message -> {
 	};
 
 	/**

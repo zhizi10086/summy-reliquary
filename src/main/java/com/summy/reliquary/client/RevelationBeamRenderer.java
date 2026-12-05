@@ -3,66 +3,58 @@ package com.summy.reliquary.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.effect.RevelationBeam.BeamKind;
+import com.summy.reliquary.net.RevelationBeamMessage;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
-/**
- * 「启示之光」光柱的客户端渲染：沿射线画两片互相垂直的四边形（信标光束贴图、自发光），
- * 颜色沿长度由白渐变为金，按服务端下发的持续时间淡入/淡出（默认 1.5 秒）。
- * 粒子与其它特效由服务端下发，所以这里只管光柱本体。
- */
+/** 使用暂存的两张平铺贴图绘制服务端光束，以游戏刻管理姿态与寿命。 */
 @EventBusSubscriber(modid = SummyReliquary.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class RevelationBeamRenderer {
-	/** 信标光束贴图：自带上下渐变的透明度，最像"光柱" */
-	private static final ResourceLocation BEAM_TEXTURE = ResourceLocation.parse("textures/entity/beacon_beam.png");
-	/** 光柱整体不透明度（贴图本身已有渐变） */
+	private static final RenderType HOLY_RENDER = RenderType.beaconBeam(
+			SummyReliquary.id("textures/effect/holy_beam.png"), true);
+	private static final RenderType DEMON_RENDER = RenderType.beaconBeam(
+			SummyReliquary.id("textures/effect/demon_flame_beam.png"), true);
 	private static final float BASE_ALPHA = 0.75F;
-	/** 淡入 tick 数 */
 	private static final int FADE_IN_TICKS = 2;
-	/** 淡出 tick 数 */
 	private static final int FADE_OUT_TICKS = 8;
-	/** 末端颜色（金色）：起点端保持纯白 */
-	private static final float GOLD_RED = 1.0F;
-	private static final float GOLD_GREEN = 0.84F;
-	private static final float GOLD_BLUE = 0.0F;
-	/** 恶魔之焰（1.6.4）：起点端暗红、末端橙黄 */
-	private static final float DEMON_NEAR_RED = 0.45F;
-	private static final float DEMON_NEAR_GREEN = 0.03F;
-	private static final float DEMON_NEAR_BLUE = 0.02F;
-	private static final float DEMON_FAR_RED = 1.0F;
-	private static final float DEMON_FAR_GREEN = 0.45F;
-	private static final float DEMON_FAR_BLUE = 0.05F;
-
-	private static final List<Beam> BEAMS = new ArrayList<>();
+	private static final Map<Long, Beam> BEAMS = new HashMap<>();
+	private static ClientLevel currentLevel;
 
 	private RevelationBeamRenderer() {
 	}
 
-	/** 收到服务端广播：登记一根按指定时长淡入淡出的光柱 */
-	public static void spawn(double x, double y, double z, float dirX, float dirY, float dirZ,
-			float length, float radius, int durationTicks, int kind) {
-		Vec3 direction = new Vec3(dirX, dirY, dirZ);
-		if (direction.lengthSqr() < 1.0E-6D) {
+	public static void receive(RevelationBeamMessage message) {
+		ClientLevel level = Minecraft.getInstance().level;
+		changeLevel(level);
+		if (level == null || message.remainingTicks() <= 0) {
+			BEAMS.remove(message.id());
 			return;
 		}
-		BEAMS.add(new Beam(new Vec3(x, y, z), direction.normalize(), length, radius,
-				Math.max(1, durationTicks), kind));
+		long now = level.getGameTime();
+		Beam beam = BEAMS.computeIfAbsent(message.id(), id -> new Beam(message, now));
+		beam.update(message, now);
+	}
+
+	private static void changeLevel(ClientLevel level) {
+		if (currentLevel != level) {
+			BEAMS.clear();
+			currentLevel = level;
+		}
 	}
 
 	@SubscribeEvent
@@ -70,70 +62,70 @@ public final class RevelationBeamRenderer {
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
 			return;
 		}
-		Iterator<Beam> iterator = BEAMS.iterator();
-		while (iterator.hasNext()) {
-			Beam beam = iterator.next();
-			beam.age++;
-			if (beam.age > beam.lifeTicks) {
-				iterator.remove();
-			}
+		Minecraft client = Minecraft.getInstance();
+		changeLevel(client.level);
+		if (currentLevel == null || BEAMS.isEmpty()) {
+			return;
 		}
+		long tick = currentLevel.getGameTime();
+		BEAMS.values().removeIf(beam -> beam.endTick <= tick);
 		if (BEAMS.isEmpty()) {
 			return;
 		}
-
-		Minecraft client = Minecraft.getInstance();
+		double now = tick + event.getPartialTick().getGameTimeDeltaPartialTick(false);
 		Vec3 camera = event.getCamera().getPosition();
-		PoseStack poseStack = event.getPoseStack();
 		MultiBufferSource.BufferSource buffers = client.renderBuffers().bufferSource();
-		VertexConsumer consumer = buffers.getBuffer(RenderType.beaconBeam(BEAM_TEXTURE, true));
-		for (Beam beam : BEAMS) {
-			renderBeam(poseStack, consumer, beam, camera, alphaFor(beam));
-		}
-		buffers.endBatch(RenderType.beaconBeam(BEAM_TEXTURE, true));
+		renderKind(event.getPoseStack(), buffers, HOLY_RENDER, BeamKind.HOLY, camera, now);
+		renderKind(event.getPoseStack(), buffers, DEMON_RENDER, BeamKind.DEMON_FLAME, camera, now);
 	}
 
-	/** 淡入 → 保持 → 淡出 */
-	private static float alphaFor(Beam beam) {
-		if (beam.age <= FADE_IN_TICKS) {
-			return BASE_ALPHA * beam.age / (float) FADE_IN_TICKS;
+	private static void renderKind(PoseStack poseStack, MultiBufferSource.BufferSource buffers, RenderType renderType,
+			BeamKind kind, Vec3 camera, double now) {
+		for (Beam beam : BEAMS.values()) {
+			if (beam.kind != kind) {
+				continue;
+			}
+			float fade = (float) Math.min(1.0D, Math.min((now - beam.startTick) / FADE_IN_TICKS,
+					(beam.endTick - now) / FADE_OUT_TICKS));
+			if (fade > 0.0F) {
+				renderBeam(poseStack, buffers.getBuffer(renderType), beam, camera, now, BASE_ALPHA * fade);
+			}
 		}
-		int fadeOutStart = beam.lifeTicks - FADE_OUT_TICKS;
-		if (beam.age > fadeOutStart) {
-			return Math.max(0.0F, BASE_ALPHA * (beam.lifeTicks - beam.age) / (float) FADE_OUT_TICKS);
-		}
-		return BASE_ALPHA;
+		buffers.endBatch(renderType);
 	}
 
-	private static void renderBeam(PoseStack poseStack, VertexConsumer consumer, Beam beam, Vec3 camera, float alpha) {
+	private static void renderBeam(PoseStack poseStack, VertexConsumer consumer, Beam beam, Vec3 camera,
+			double now, float alpha) {
+		double partial = Math.max(0.0D, Math.min(1.0D, now - beam.poseTick));
+		Vec3 origin = beam.previousOrigin.lerp(beam.origin, partial).subtract(camera);
+		Vec3 direction = beam.previousDirection.lerp(beam.direction, partial).normalize();
 		poseStack.pushPose();
-		// 世界坐标 → 相机空间（关卡渲染的常规写法）
-		poseStack.translate(beam.origin.x - camera.x, beam.origin.y - camera.y, beam.origin.z - camera.z);
+		poseStack.translate(origin.x, origin.y, origin.z);
 		Vector3f from = new Vector3f(1.0F, 0.0F, 0.0F);
-		Vector3f to = new Vector3f((float) beam.direction.x, (float) beam.direction.y, (float) beam.direction.z);
+		Vector3f to = new Vector3f((float) direction.x, (float) direction.y, (float) direction.z);
 		poseStack.mulPose(new Quaternionf().rotationTo(from, to));
 		Matrix4f matrix = poseStack.last().pose();
 
+		boolean demon = beam.kind == BeamKind.DEMON_FLAME;
+		float nearRed = demon ? 0.55F : 1.0F;
+		float nearGreen = demon ? 0.06F : 1.0F;
+		float nearBlue = demon ? 0.04F : 0.9F;
+		float farGreen = demon ? 0.45F : 0.84F;
+		float farBlue = demon ? 0.05F : 0.36F;
 		float radius = beam.radius;
 		float length = beam.length;
-		// 两端颜色随种类变化：启示之光 = 白 → 金；恶魔之焰 = 暗红 → 橙黄（1.6.4）
-		boolean demon = beam.kind == com.summy.reliquary.effect.RevelationBeam.BeamKind.DEMON_FLAME.ordinal();
-		float nearRed = demon ? DEMON_NEAR_RED : 1.0F;
-		float nearGreen = demon ? DEMON_NEAR_GREEN : 1.0F;
-		float nearBlue = demon ? DEMON_NEAR_BLUE : 1.0F;
-		float farRed = demon ? DEMON_FAR_RED : GOLD_RED;
-		float farGreen = demon ? DEMON_FAR_GREEN : GOLD_GREEN;
-		float farBlue = demon ? DEMON_FAR_BLUE : GOLD_BLUE;
-		// XY 平面的一片：起点端 → 末端
-		vertex(consumer, matrix, 0.0F, -radius, 0.0F, 0.0F, 1.0F, alpha, nearRed, nearGreen, nearBlue);
-		vertex(consumer, matrix, length, -radius, 0.0F, 1.0F, 1.0F, alpha, farRed, farGreen, farBlue);
-		vertex(consumer, matrix, length, radius, 0.0F, 1.0F, 0.0F, alpha, farRed, farGreen, farBlue);
-		vertex(consumer, matrix, 0.0F, radius, 0.0F, 0.0F, 0.0F, alpha, nearRed, nearGreen, nearBlue);
-		// XZ 平面的一片（与上一片垂直）
-		vertex(consumer, matrix, 0.0F, 0.0F, -radius, 0.0F, 1.0F, alpha, nearRed, nearGreen, nearBlue);
-		vertex(consumer, matrix, length, 0.0F, -radius, 1.0F, 1.0F, alpha, farRed, farGreen, farBlue);
-		vertex(consumer, matrix, length, 0.0F, radius, 1.0F, 0.0F, alpha, farRed, farGreen, farBlue);
-		vertex(consumer, matrix, 0.0F, 0.0F, radius, 0.0F, 0.0F, alpha, nearRed, nearGreen, nearBlue);
+		// 旧稿主纹位于贴图中央。裁掉多余透明边，保留一像素过渡，纵向重复铺设。
+		float left = (demon ? 10.0F : 9.0F) / 32.0F;
+		float right = 1.0F - left;
+		float repeat = length / 8.0F;
+		vertex(consumer, matrix, 0.0F, -radius, 0.0F, left, 0.0F, alpha, nearRed, nearGreen, nearBlue);
+		vertex(consumer, matrix, length, -radius, 0.0F, left, repeat, alpha, 1.0F, farGreen, farBlue);
+		vertex(consumer, matrix, length, radius, 0.0F, right, repeat, alpha, 1.0F, farGreen, farBlue);
+		vertex(consumer, matrix, 0.0F, radius, 0.0F, right, 0.0F, alpha, nearRed, nearGreen, nearBlue);
+		vertex(consumer, matrix, 0.0F, 0.0F, -radius, left, 0.0F, alpha, nearRed, nearGreen, nearBlue);
+		vertex(consumer, matrix, length, 0.0F, -radius, left, repeat, alpha, 1.0F, farGreen, farBlue);
+		vertex(consumer, matrix, length, 0.0F, radius, right, repeat, alpha, 1.0F, farGreen, farBlue);
+		vertex(consumer, matrix, 0.0F, 0.0F, radius, right, 0.0F, alpha, nearRed, nearGreen, nearBlue);
 		poseStack.popPose();
 	}
 
@@ -147,23 +139,34 @@ public final class RevelationBeamRenderer {
 				.setNormal(0.0F, 1.0F, 0.0F);
 	}
 
-	/** 一根按服务端时长淡入淡出的光柱 */
 	private static final class Beam {
-		private final Vec3 origin;
-		private final Vec3 direction;
+		private final BeamKind kind;
 		private final float length;
 		private final float radius;
-		private final int lifeTicks;
-		private final int kind;
-		private int age;
+		private final long startTick;
+		private long endTick;
+		private long poseTick;
+		private Vec3 previousOrigin;
+		private Vec3 previousDirection;
+		private Vec3 origin;
+		private Vec3 direction;
 
-		private Beam(Vec3 origin, Vec3 direction, float length, float radius, int lifeTicks, int kind) {
-			this.origin = origin;
-			this.direction = direction;
-			this.length = length;
-			this.radius = radius;
-			this.lifeTicks = lifeTicks;
-			this.kind = kind;
+		private Beam(RevelationBeamMessage message, long now) {
+			this.kind = BeamKind.byOrdinal(message.kind());
+			this.length = message.length();
+			this.radius = message.radius();
+			this.startTick = now;
+			this.origin = message.origin();
+			this.direction = message.direction().normalize();
+		}
+
+		private void update(RevelationBeamMessage message, long now) {
+			previousOrigin = origin;
+			previousDirection = direction;
+			origin = message.origin();
+			direction = message.direction().normalize();
+			poseTick = now;
+			endTick = now + message.remainingTicks();
 		}
 	}
 }
