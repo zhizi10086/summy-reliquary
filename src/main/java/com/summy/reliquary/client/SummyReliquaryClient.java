@@ -119,7 +119,7 @@ public final class SummyReliquaryClient {
 			// 装备后按 Curios 的渲染回调绘制头顶光环
 			CuriosRendererRegistry.register(SummyReliquary.BANG_BANG_HALO.get(), BangBangHaloRenderer::new);
 			// 启示之光的光柱渲染器（通用代码只通过 ClientRenderHooks 回调）
-			ClientRenderHooks.beamSink = RevelationBeamRenderer::spawn;
+			ClientRenderHooks.beamSink = RevelationBeamRenderer::receive;
 			// 恶魔交易签约：播一次"不死图腾动画"，但贴图换成五芒星（1.5.9）
 			ClientRenderHooks.itemActivationSink = () -> Minecraft.getInstance().gameRenderer
 					.displayItemActivation(new net.minecraft.world.item.ItemStack(

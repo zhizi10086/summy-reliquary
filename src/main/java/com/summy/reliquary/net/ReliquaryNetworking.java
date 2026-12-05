@@ -29,7 +29,7 @@ public final class ReliquaryNetworking {
 	// 18：血债盾恢复为独立结算层，并新增逐 tick 静默扣血时的预期生命值同步
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
-	private static final String VERSION = "21";
+	private static final String VERSION = "22";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),
@@ -245,13 +245,10 @@ public final class ReliquaryNetworking {
 	}
 
 	/** 服务端调用：把光柱广播给能看到它的玩家 */
-	public static void sendBeam(net.minecraft.server.level.ServerPlayer player, double x, double y, double z,
-			float dirX, float dirY, float dirZ, float length, float radius, int durationTicks, int kind) {
-		if (player.connection == null) {
-			return;
+	public static void sendBeam(net.minecraft.server.level.ServerPlayer player, RevelationBeamMessage message) {
+		if (player.connection != null) {
+			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
 		}
-		CHANNEL.sendTo(new RevelationBeamMessage(x, y, z, dirX, dirY, dirZ, length, radius, durationTicks, kind),
-				player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
 	}
 
 }
