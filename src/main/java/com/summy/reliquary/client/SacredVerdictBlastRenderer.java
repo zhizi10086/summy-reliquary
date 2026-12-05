@@ -3,7 +3,6 @@ package com.summy.reliquary.client;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -16,7 +15,6 @@ import com.summy.reliquary.net.SacredVerdictBlastMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +26,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -38,32 +37,35 @@ import org.lwjgl.opengl.GL30;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
-/** 在命中点沿视线累积三层光，使用世界深度截断墙后与地底的部分。 */
+/** 在云层之后合成神圣裁决，以云层之前的世界深度裁切爆闪与光粒。 */
 @EventBusSubscriber(modid = SummyReliquary.MOD_ID, value = Dist.CLIENT)
 public final class SacredVerdictBlastRenderer {
-	private static final float DURATION = 15.0F;
-	private static final int FIELD_SIZE = 48;
-	private static final int ATLAS_COLUMNS = 8;
+	private static final float REFERENCE_SPEED = 0.75F;
+	private static final float DURATION = 30.0F;
+	private static final float BURST_END = 9.75F;
 	private static final List<Blast> BLASTS = new ArrayList<>();
 	private static ShaderInstance shader;
-	private static DynamicTexture density;
 	private static RenderTarget depth;
 	private static ClientLevel level;
+	private static Frame deferred;
 
 	private SacredVerdictBlastRenderer() {
 	}
 
 	public static void registerShader(RegisterShadersEvent event) throws IOException {
 		event.registerShader(new ShaderInstance(event.getResourceProvider(), SummyReliquary.id("sacred_verdict_blast"),
-				DefaultVertexFormat.POSITION), loaded -> shader = loaded);
+				DefaultVertexFormat.POSITION_TEX_COLOR), loaded -> shader = loaded);
 	}
 
 	static void receive(SacredVerdictBlastMessage message) {
 		ClientLevel current = Minecraft.getInstance().level;
 		changeLevel(current);
 		if (current != null) {
-			BLASTS.add(new Blast(message.center(), message.radius(), current.getGameTime(), ReliquaryClientConfig.verdictSpeed()));
+			int seed = current.random.nextInt(1 << 24);
+			BLASTS.add(new Blast(message.center(), message.radius(), current.getGameTime(),
+					ReliquaryClientConfig.verdictSpeed(), seed, makeSparks(seed)));
 		}
 	}
 
@@ -99,14 +101,22 @@ public final class SacredVerdictBlastRenderer {
 	private static void changeLevel(ClientLevel current) {
 		if (current != level) {
 			BLASTS.clear();
+			deferred = null;
 			level = current;
 		}
 	}
 
 	@SubscribeEvent
 	public static void onRenderLevel(RenderLevelStageEvent event) {
-		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 		Minecraft client = Minecraft.getInstance();
+		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+			Frame frame = deferred;
+			deferred = null;
+			if (frame != null && level == client.level) render(client.getMainRenderTarget(), frame);
+			return;
+		}
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+		deferred = null;
 		changeLevel(client.level);
 		if (level == null || BLASTS.isEmpty()) return;
 		double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -116,17 +126,25 @@ public final class SacredVerdictBlastRenderer {
 		var camera = event.getCamera().getPosition();
 		Matrix4f view = event.getModelViewMatrix();
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(view);
+		RenderTarget scene = client.getMainRenderTarget();
 		List<Draw> visible = new ArrayList<>(BLASTS.size());
+		List<SparkDraw> sparks = new ArrayList<>();
 		for (Blast blast : BLASTS) {
 			Vec3 center = blast.center().subtract(camera);
 			float age = blast.age(now);
-			// 裁掉屏幕外的爆炸，球体穿过近裁切面时由片元着色器完成裁切。
-			float extent = blast.radius() * 1.20F;
-			Vector4f area = bounds(clip, center, extent);
-			if (area != null) visible.add(new Draw(center, blast.radius(), age, area));
+			if (age < BURST_END) {
+				float extent = blast.radius() * (age < 6.55F ? 2.40F : 1.20F);
+				Vector4f area = bounds(clip, center, extent);
+				if (area != null) visible.add(new Draw(center, blast.radius(), age, blast.seed(), area));
+			}
+			if (age > 4.3F) collectSparks(blast, age, center, clip, event.getProjectionMatrix(), scene, sparks);
 		}
-		if (visible.isEmpty()) return;
-		render(client.getMainRenderTarget(), clip.invert(), visible);
+		if (visible.isEmpty() && sparks.isEmpty()) return;
+		// 云层和光影随后合成，保留此前的地形深度与同一帧的相机矩阵。
+		copySceneDepth(scene);
+		Vector3f right = new Vector3f(view.m00(), view.m10(), view.m20()).normalize();
+		Vector3f up = new Vector3f(view.m01(), view.m11(), view.m21()).normalize();
+		deferred = new Frame(clip.invert(), right, up, visible, sparks);
 	}
 
 	private static Vector4f bounds(Matrix4f clip, Vec3 center, float extent) {
@@ -152,135 +170,173 @@ public final class SacredVerdictBlastRenderer {
 		return new Vector4f(Math.max(-1, left), Math.max(-1, bottom), Math.min(1, right), Math.min(1, top));
 	}
 
-	private static void render(RenderTarget scene, Matrix4f inverseClip, List<Draw> visible) {
+	private static void copySceneDepth(RenderTarget scene) {
 		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-		int activeTexture = GlStateManager._getActiveTexture();
-		int[] textures = new int[2];
-		for (int slot = 0; slot < textures.length; slot++) {
-			GlStateManager._activeTexture(GL13.GL_TEXTURE0 + slot);
-			textures[slot] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-		}
-		GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-		boolean testedDepth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-		boolean wroteDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-		boolean hadBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+		int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
 		try {
-			if (density == null) {
-				density = makeDensityAtlas();
-			}
 			if (depth == null || depth.width != scene.width || depth.height != scene.height
 					|| depth.isStencilEnabled() != scene.isStencilEnabled()) {
 				if (depth != null) depth.destroyBuffers();
 				depth = new TextureTarget(scene.width, scene.height, true, Minecraft.ON_OSX);
 				if (scene.isStencilEnabled()) depth.enableStencil();
 			}
-			// 高品质透明模式此时可能绑定粒子目标。光体仍写入主目标，结束后交回原目标。
 			depth.copyDepthFrom(scene);
+		} finally {
+			GlStateManager._bindTexture(texture);
+			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
+			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
+		}
+	}
+
+	private static void render(RenderTarget scene, Frame frame) {
+		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+		int activeTexture = GlStateManager._getActiveTexture();
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+		int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+		int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+		boolean testedDepth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+		boolean wroteDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+		boolean hadBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+		int equationRgb = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
+		int equationAlpha = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
+		int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+		int dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+		int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+		int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+		try {
 			scene.bindWrite(false);
 			shader.setSampler("SceneDepth", depth.getDepthTextureId());
-			shader.setSampler("DensityAtlas", density.getId());
-			shader.safeGetUniform("InverseClip").set(inverseClip);
+			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
+			shader.safeGetUniform("Right").set(frame.right());
+			shader.safeGetUniform("Up").set(frame.up());
 			RenderSystem.disableDepthTest();
 			RenderSystem.depthMask(false);
-			int equation = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
-			int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
-			int dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-			int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
-			int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-			try {
-				for (Draw effect : visible) {
-					Vec3 center = effect.center();
-					shader.safeGetUniform("Center").set((float) center.x, (float) center.y, (float) center.z);
-					shader.safeGetUniform("Radius").set(effect.radius());
-					shader.safeGetUniform("Age").set(effect.age());
-					shader.apply();
-					// 屏幕混色等价于预览中的逐通道 1-(1-背景)*(1-光)。保留目标 Alpha。
-					RenderSystem.enableBlend();
-					RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-					RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
-					drawQuad(effect.area());
+			for (Draw effect : frame.visible()) {
+				Vec3 center = effect.center();
+				shader.safeGetUniform("Center").set((float) center.x, (float) center.y, (float) center.z);
+				shader.safeGetUniform("Radius").set(effect.radius());
+				shader.safeGetUniform("Age").set(effect.age());
+				shader.safeGetUniform("Seed").set(effect.seed());
+				applyBlend();
+				var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+				quad(buffer, effect.area(), -2.0F, 255, 255, 255);
+				BufferUploader.draw(buffer.buildOrThrow());
+			}
+			if (!frame.sparks().isEmpty()) {
+				applyBlend();
+				var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+				for (SparkDraw spark : frame.sparks()) {
+					quad(buffer, spark.area(), spark.depth(), spark.heat(), spark.flicker(), spark.opacity());
 				}
-			} finally {
-				shader.clear();
-				RenderSystem.blendEquation(equation);
-				RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+				BufferUploader.draw(buffer.buildOrThrow());
 			}
 		} finally {
+			shader.clear();
+			GlStateManager._glUseProgram(program);
+			GL20.glBlendEquationSeparate(equationRgb, equationAlpha);
+			RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
 			if (!hadBlend) RenderSystem.disableBlend();
 			else RenderSystem.enableBlend();
 			if (testedDepth) RenderSystem.enableDepthTest();
 			else RenderSystem.disableDepthTest();
 			RenderSystem.depthMask(wroteDepth);
-			for (int slot = 0; slot < textures.length; slot++) {
-				GlStateManager._activeTexture(GL13.GL_TEXTURE0 + slot);
-				GlStateManager._bindTexture(textures[slot]);
-			}
+			GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+			GlStateManager._bindTexture(texture);
 			GlStateManager._activeTexture(activeTexture);
 			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
 			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
 		}
 	}
 
-	private static void drawQuad(Vector4f area) {
-		var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-		buffer.addVertex(area.x, area.y, 0);
-		buffer.addVertex(area.z, area.y, 0);
-		buffer.addVertex(area.z, area.w, 0);
-		buffer.addVertex(area.x, area.w, 0);
-		BufferUploader.draw(buffer.buildOrThrow());
+	private static void applyBlend() {
+		shader.apply();
+		// 逐通道提亮场景，保留目标的 Alpha。
+		RenderSystem.enableBlend();
+		RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+		RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
 	}
 
-	private static DynamicTexture makeDensityAtlas() {
-		// 每张切片用双线性采样，着色器在相邻切片间插值，还原预览的三维密度场。
-		NativeImage image = new NativeImage(FIELD_SIZE * ATLAS_COLUMNS, FIELD_SIZE * (FIELD_SIZE / ATLAS_COLUMNS), false);
-		for (int z = 0; z < FIELD_SIZE; z++) {
-			for (int y = 0; y < FIELD_SIZE; y++) {
-				for (int x = 0; x < FIELD_SIZE; x++) {
-					double warp = noise(x * 0.08 + 7.1, y * 0.08, z * 0.08 - 8.6) - 0.5;
-					double billow = noise(x * 0.14 + warp * 1.35, y * 0.17 - warp * 1.65, z * 0.14 + 4.5);
-					double fold = noise(x * 0.31 - 3.3, y * 0.35, z * 0.29 + warp * 1.8);
-					double grain = noise(x * 0.53 + 2.6, y * 0.50, z * 0.51);
-					int value = (int) Math.round((billow * 0.44 + fold * 0.43 + grain * 0.13) * 255);
-					image.setPixelRGBA(x + FIELD_SIZE * (z % ATLAS_COLUMNS), y + FIELD_SIZE * (z / ATLAS_COLUMNS),
-							0xFF000000 | value * 0x010101);
-				}
-			}
+	private static void quad(com.mojang.blaze3d.vertex.BufferBuilder buffer, Vector4f area, float depth,
+			int heat, int flicker, int opacity) {
+		buffer.addVertex(area.x, area.y, depth).setUv(-2.5F, -2.5F).setColor(heat, flicker, 0, opacity);
+		buffer.addVertex(area.z, area.y, depth).setUv(2.5F, -2.5F).setColor(heat, flicker, 0, opacity);
+		buffer.addVertex(area.z, area.w, depth).setUv(2.5F, 2.5F).setColor(heat, flicker, 0, opacity);
+		buffer.addVertex(area.x, area.w, depth).setUv(-2.5F, 2.5F).setColor(heat, flicker, 0, opacity);
+	}
+
+	private static List<Spark> makeSparks(int seed) {
+		Random random = new Random(seed);
+		int count = 28 + random.nextInt(7);
+		List<Spark> sparks = new ArrayList<>(count);
+		for (int i = 0; i < count; i++) {
+			double angle = (i + random.nextDouble()) * 2.399963;
+			double y = random.nextDouble() * 1.64 - 0.54;
+			double horizontal = Math.sqrt(1 - (y / 1.1) * (y / 1.1));
+			Vec3 direction = new Vec3(Math.cos(angle) * horizontal, y, Math.sin(angle) * horizontal);
+			sparks.add(new Spark(direction, 4.3 + random.nextDouble() * 4.4, 18 + random.nextDouble() * 10.7,
+					1.8 + random.nextDouble() * 3, 2.5 + random.nextDouble() * 4.1, 0.3 + random.nextDouble() * 0.95,
+					0.049 + Math.pow(random.nextDouble(), 1.44) * 0.118, random.nextDouble() * 2 * Math.PI,
+					3 + random.nextDouble() * 4.8, 0.4 + random.nextDouble() * 0.6));
 		}
-		DynamicTexture texture = new DynamicTexture(image);
-		texture.setFilter(true, false);
-		return texture;
+		return sparks;
 	}
 
-	private static double noise(double x, double y, double z) {
-		int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
-		double u = smooth(x - ix), v = smooth(y - iy), w = smooth(z - iz);
-		double near = mix(mix(lattice(ix, iy, iz), lattice(ix + 1, iy, iz), u),
-				mix(lattice(ix, iy + 1, iz), lattice(ix + 1, iy + 1, iz), u), v);
-		double far = mix(mix(lattice(ix, iy, iz + 1), lattice(ix + 1, iy, iz + 1), u),
-				mix(lattice(ix, iy + 1, iz + 1), lattice(ix + 1, iy + 1, iz + 1), u), v);
-		return mix(near, far, w);
+	private static void collectSparks(Blast blast, float age, Vec3 center, Matrix4f clip, Matrix4f projection,
+			RenderTarget scene, List<SparkDraw> draws) {
+		double scale = blast.radius() / 8.0;
+		Vector4f projected = new Vector4f();
+		for (Spark spark : blast.sparks()) {
+			if (age <= spark.born() || age >= spark.end()) continue;
+			double elapsed = age - spark.born();
+			double progress = elapsed / (spark.end() - spark.born());
+			double displacement = spark.start() + spark.travel() * (1 - Math.pow(1 - progress, 3.1));
+			Vec3 point = center.add(spark.direction().scale(displacement * scale)).add(0, spark.lift() * progress * scale, 0);
+			projected.set((float) point.x, (float) point.y, (float) point.z, 1).mul(clip);
+			if (projected.w <= 0.05F) continue;
+			float x = projected.x / projected.w;
+			float y = projected.y / projected.w;
+			float size = (float) (spark.size() * scale);
+			float px = 2.5F * Math.max(1.6F / scene.width, projection.m00() * size / projected.w);
+			float py = 2.5F * Math.max(1.6F / scene.height, projection.m11() * size / projected.w);
+			if (x + px < -1 || x - px > 1 || y + py < -1 || y - py > 1) continue;
+			// 用光粒靠近镜头的边缘比较深度，避免擦近平面时闪烁。
+			Vec3 front = point.subtract(point.normalize().scale(size * 0.8));
+			projected.set((float) front.x, (float) front.y, (float) front.z, 1).mul(clip);
+			float depth = projected.w <= 0.05F ? -1 : Math.max(-1, projected.z / projected.w);
+			double flicker = 0.24 + 0.76 * Math.pow(0.5 + 0.5 * Math.cos(spark.phase() + elapsed * 2 * Math.PI / spark.period()), 2.1);
+			double opacity = smooth(0, 1, elapsed) * (1 - smooth(0.67, 1, progress)) * flicker;
+			draws.add(new SparkDraw(new Vector4f(x - px, y - py, x + px, y + py), depth,
+					channel(spark.heat()), channel(flicker), channel(opacity)));
+		}
 	}
 
-	private static double lattice(int x, int y, int z) {
-		int hash = x * 1597334677 ^ y * (int) 3812015801L ^ z * 958689481;
-		return Integer.toUnsignedLong((hash ^ (hash >>> 16)) * (int) 2246822519L) / 4294967295.0;
+	private static double smooth(double from, double to, double value) {
+		double t = Math.max(0, Math.min(1, (value - from) / (to - from)));
+		return t * t * (3 - 2 * t);
 	}
 
-	private static double smooth(double unit) {
-		return unit * unit * (3 - 2 * unit);
+	private static int channel(double value) {
+		return (int) Math.round(value * 255);
 	}
 
-	private static double mix(double from, double to, double amount) {
-		return from + (to - from) * amount;
+	private record Frame(Matrix4f inverseClip, Vector3f right, Vector3f up, List<Draw> visible, List<SparkDraw> sparks) {
 	}
 
-	private record Blast(Vec3 center, float radius, long start, double speed) {
+	private record Blast(Vec3 center, float radius, long start, double speed, int seed, List<Spark> sparks) {
 		float age(double now) {
-			return (float) (Math.max(0, now - start) * speed);
+			return (float) (Math.max(0, now - start) * speed / REFERENCE_SPEED);
 		}
 	}
 
-	private record Draw(Vec3 center, float radius, float age, Vector4f area) {
+	private record Draw(Vec3 center, float radius, float age, int seed, Vector4f area) {
+	}
+
+	private record Spark(Vec3 direction, double born, double end, double start, double travel, double lift,
+			double size, double phase, double period, double heat) {
+	}
+
+	private record SparkDraw(Vector4f area, float depth, int heat, int flicker, int opacity) {
 	}
 }

@@ -2,14 +2,13 @@
   "vertex": "summy-reliquary:sacred_verdict_blast",
   "fragment": "summy-reliquary:sacred_verdict_blast",
   "attributes": [
-    "Position"
+    "Position",
+    "UV0",
+    "Color"
   ],
   "samplers": [
     {
       "name": "SceneDepth"
-    },
-    {
-      "name": "DensityAtlas"
     }
   ],
   "uniforms": [
@@ -40,6 +39,30 @@
     {
       "name": "Age",
       "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Right",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Up",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Seed",
+      "type": "int",
       "count": 1,
       "values": [
         0
