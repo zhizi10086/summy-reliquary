@@ -29,7 +29,8 @@ public final class ReliquaryNetworking {
 	// 18：血债盾恢复为独立结算层，并新增逐 tick 静默扣血时的预期生命值同步
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
-	private static final String VERSION = "22";
+	// 23：新增神圣裁决爆炸视觉消息。
+	private static final String VERSION = "23";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),
@@ -135,6 +136,13 @@ public final class ReliquaryNetworking {
 				.encoder(BloodDebtStateMessage::encode)
 				.decoder(BloodDebtStateMessage::new)
 				.consumerMainThread(BloodDebtStateMessage::handle)
+				.add();
+
+		// 服务端 → 客户端：神圣裁决主动爆炸的落点与半径。
+		CHANNEL.messageBuilder(SacredVerdictBlastMessage.class, 13, NetworkDirection.PLAY_TO_CLIENT)
+				.encoder(SacredVerdictBlastMessage::encode)
+				.decoder(SacredVerdictBlastMessage::new)
+				.consumerMainThread(SacredVerdictBlastMessage::handle)
 				.add();
 	}
 
@@ -242,6 +250,12 @@ public final class ReliquaryNetworking {
 	/** 客户端调用：通知服务端蓄力状态变化 */
 	public static void sendCharge(boolean charging) {
 		CHANNEL.sendToServer(new ChargeBeamMessage(charging));
+	}
+
+	public static void sendVerdictBlast(net.minecraft.server.level.ServerPlayer player, SacredVerdictBlastMessage message) {
+		if (player.connection != null) {
+			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
+		}
 	}
 
 	/** 服务端调用：把光柱广播给能看到它的玩家 */

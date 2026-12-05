@@ -2,6 +2,7 @@ package com.summy.reliquary;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
+import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.config.ReliquaryConfigMigration;
 import com.summy.reliquary.attribute.ReliquaryAttributes;
@@ -517,6 +518,7 @@ public class SummyReliquary {
 
 		ReliquaryConfigMigration.migrate(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
+		ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ReliquaryClientConfig.SPEC);
 		modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent event) ->
 				event.enqueueWork(com.summy.reliquary.compat.HardcoreRevivalCompat::registerEvents));
 
