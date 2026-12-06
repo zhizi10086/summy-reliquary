@@ -76,14 +76,6 @@ final class HexSealCastGeometry {
 							0.00135F, band == 1 ? BLUE : VIOLET, opacity);
 				}
 			}
-			// 预备范围用世界坐标绘制，边缘和生效角度共用服务端数据。
-			if (angle < Math.PI - 0.01) {
-				for (int i = 0; i < 48; i++) {
-					double azimuth = i * TAU / 48;
-					mesh.line(cone.point(range, angle, azimuth), cone.point(range, angle, azimuth + TAU / 48),
-							0.00085F, BLUE, ready * light * 0.26F);
-				}
-			}
 		}
 		if (line > 0.002F) {
 			Vec3 anchor = cone.point(first ? 4.25 : 0.72, 0, 0);

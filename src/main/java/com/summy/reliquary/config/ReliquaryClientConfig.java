@@ -17,12 +17,15 @@ public final class ReliquaryClientConfig {
 
 	static {
 		var builder = new ModConfigSpec.Builder();
-		builder.push("effects");
-		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
-				.defineInRange("sacred_verdict_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
+		builder.translation("config.summy_reliquary.group.effects").push("effects");
 		VERDICT_FULL_FLASH = builder.comment("神圣裁决满亮度爆闪。开启后，近处和爆炸范围内也会出现强烈白闪。仅影响本机画面。")
+				.translation("config.summy_reliquary.option.effects.sacred_verdict_full_flash")
 				.define("sacred_verdict_full_flash", false);
+		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
+				.translation("config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier")
+				.defineInRange("sacred_verdict_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
 		HEX_SEAL_SPEED = builder.comment("厄咒之印爆发和余光的动画速度。1.0 倍为默认节奏，仅影响本机画面。")
+				.translation("config.summy_reliquary.option.effects.hex_seal_speed_multiplier")
 				.defineInRange("hex_seal_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
 		builder.pop();
 		SPEC = builder.build();

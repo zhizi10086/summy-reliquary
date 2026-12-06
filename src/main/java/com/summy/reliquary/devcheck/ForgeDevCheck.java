@@ -6437,7 +6437,10 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.HexSeal.clear();
 		try {
 			// 两个命中范围只部分重叠。先登记东侧弱击，再让另一来源先登记并列最高额。
-			double[] offsets = {3.0D, 21.0D, 22.0D, 6.0D, 14.0D, -9.0D, -9.25D};
+			double radius = ReliquaryConfig.hexSealTransferRadius();
+			double westEdge = 3.0D - radius;
+			double[] offsets = {3.0D, 3.0D + radius * 1.5D, 3.0D + radius * 1.5D + 1.0D,
+					3.0D + radius * 0.25D, 3.0D + radius * 0.9D, westEdge, westEdge - 0.25D};
 			for (double offset : offsets) {
 				var target = spawnTestMobAt(player, 0.0D, EntityType.COW);
 				if (target == null) {
@@ -6467,7 +6470,7 @@ public final class ForgeDevCheck {
 			require("厄咒统一池按接收者取范围内最高一笔",
 					Math.abs(westOnly.getHealth() - 36.25F) < 0.1F
 							&& Math.abs(overlap.getHealth() - 32.5F) < 0.1F);
-			require("厄咒转移 12 格内含边界，边界之外不传递",
+			require("厄咒转移包含配置半径边界，边界之外不传递",
 					Math.abs(hex.get(5).getHealth() - 36.25F) < 0.1F
 							&& Math.abs(hex.get(6).getHealth() - 40.0F) < 0.1F);
 			require("厄咒同额保留先登记的伤害及其直接实体，环境来源无玩家",
@@ -6479,7 +6482,7 @@ public final class ForgeDevCheck {
 							&& player.getHealth() == playerHealth
 							&& player.getAbsorptionAmount() == playerAbsorption);
 			// 受击者同刻移动时，弱击仍可传播给强击未覆盖的接收者。
-			west.setPos(player.getX() - 10.0D, player.getY(), player.getZ());
+			west.setPos(player.getX() + westEdge - 1.0D, player.getY(), player.getZ());
 			west.invulnerableTime = 0;
 			west.hurt(level.damageSources().magic(), 2.0F);
 			west.setPos(player.getX() + 3.0D, player.getY(), player.getZ());
