@@ -111,6 +111,7 @@ public final class SummyReliquaryClient {
 		@SubscribeEvent
 		public static void onRegisterShaders(RegisterShadersEvent event) throws java.io.IOException {
 			SacredVerdictBlastRenderer.registerShader(event);
+			HexSealCastRenderer.registerShaders(event);
 		}
 
 		@SubscribeEvent
@@ -127,6 +128,7 @@ public final class SummyReliquaryClient {
 			// 启示之光的光柱渲染器（通用代码只通过 ClientRenderHooks 回调）
 			ClientRenderHooks.beamSink = RevelationBeamRenderer::receive;
 			ClientRenderHooks.verdictBlastSink = SacredVerdictBlastRenderer::receive;
+			ClientRenderHooks.hexSealCastSink = HexSealCastRenderer::receive;
 			// 恶魔交易签约：播一次"不死图腾动画"，但贴图换成五芒星（1.5.9）
 			ClientRenderHooks.itemActivationSink = () -> Minecraft.getInstance().gameRenderer
 					.displayItemActivation(new net.minecraft.world.item.ItemStack(

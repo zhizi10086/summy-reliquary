@@ -6,15 +6,21 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class ReliquaryClientConfig {
 	public static final double MIN_SPEED = 0.1;
 	public static final double MAX_SPEED = 4.0;
-	private static final double DEFAULT_SPEED = 0.75;
+	public static final double ACCEPTED_SPEED = 0.6;
+	private static final double DEFAULT_SPEED = 1.0;
+	static final String VERDICT_SPEED_PATH = "effects.sacred_verdict_speed";
+	static final String VERDICT_MULTIPLIER_PATH = "effects.sacred_verdict_speed_multiplier";
 	public static final ModConfigSpec SPEC;
 	private static final ModConfigSpec.DoubleValue VERDICT_SPEED;
+	private static final ModConfigSpec.DoubleValue HEX_SEAL_SPEED;
 
 	static {
 		var builder = new ModConfigSpec.Builder();
 		builder.push("effects");
-		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。默认 0.75 倍，爆闪约 0.5 秒，尾部光粒约 1.5 秒内散尽，只影响本机画面。")
-				.defineInRange("sacred_verdict_speed", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
+		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
+				.defineInRange("sacred_verdict_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
+		HEX_SEAL_SPEED = builder.comment("厄咒之印爆发和余光的动画速度。1.0 倍为默认节奏，仅影响本机画面。")
+				.defineInRange("hex_seal_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
 		builder.pop();
 		SPEC = builder.build();
 	}
@@ -28,6 +34,15 @@ public final class ReliquaryClientConfig {
 
 	public static void setVerdictSpeed(double speed) {
 		VERDICT_SPEED.set(speed);
+		SPEC.save();
+	}
+
+	public static double hexSealSpeed() {
+		return SPEC.isLoaded() ? HEX_SEAL_SPEED.get() : DEFAULT_SPEED;
+	}
+
+	public static void setHexSealSpeed(double speed) {
+		HEX_SEAL_SPEED.set(speed);
 		SPEC.save();
 	}
 }

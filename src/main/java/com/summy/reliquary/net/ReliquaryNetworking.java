@@ -15,7 +15,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class ReliquaryNetworking {
 	/** 协议版本；客户端与服务端必须一致。20 增加暗影隐身和撤离圈目标。 */
-	public static final String VERSION = "23";
+	public static final String VERSION = "24";
 
 	private ReliquaryNetworking() {
 	}
@@ -53,6 +53,8 @@ public final class ReliquaryNetworking {
 				(payload, context) -> payload.handle(context));
 		registrar.playToClient(SacredVerdictBlastMessage.TYPE, SacredVerdictBlastMessage.CODEC,
 				SacredVerdictBlastMessage::handle);
+		registrar.playToClient(HexSealCastMessage.TYPE, HexSealCastMessage.CODEC,
+				HexSealCastMessage::handle);
 		registrar.playToClient(BloodDebtStateMessage.TYPE, BloodDebtStateMessage.CODEC,
 				(payload, context) -> payload.handle(context));
 	}
@@ -142,6 +144,12 @@ public final class ReliquaryNetworking {
 	}
 
 	public static void sendVerdictBlast(ServerPlayer player, SacredVerdictBlastMessage message) {
+		if (player.connection != null) {
+			PacketDistributor.sendToPlayer(player, message);
+		}
+	}
+
+	public static void sendHexSealCast(ServerPlayer player, HexSealCastMessage message) {
 		if (player.connection != null) {
 			PacketDistributor.sendToPlayer(player, message);
 		}
