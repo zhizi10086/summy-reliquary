@@ -669,7 +669,7 @@
   "item.summy-reliquary.sacred_verdict.desc.2": "——《诗篇》9:8",
   "item.summy-reliquary.sacred_verdict.shift.1": "攻击命中时，有 %s%% 几率施加持续 %s 秒的神圣裁决。",
   "item.summy-reliquary.sacred_verdict.shift.2": "有效命中使受裁决目标额外承受其最大生命值 %s%% 的真实伤害，上限为攻击者最大生命值的 %s%%。",
-  "item.summy-reliquary.sacred_verdict.shift.3": "按下 R 会在准心所指的位置引爆圣光，对 %s 格内敌人造成 %s 点伤害，并施加 %s 秒神圣裁决。",
+  "item.summy-reliquary.sacred_verdict.shift.3": "按 R 锁定准心所指的位置，短暂蓄力后引爆圣光，对 %s 格内的敌人造成 %s 点伤害，并施加 %s 秒神圣裁决。",
   "item.summy-reliquary.sacred_verdict.shift.4": "冷却|%s 秒",
   "item.summy-reliquary.sacred_verdict.fail.no_target": "准心前方没有可引爆的目标。",
 

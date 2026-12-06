@@ -5903,7 +5903,7 @@ public final class ForgeDevCheck {
 					&& com.summy.reliquary.effect.SacredVerdict.shouldDebounceCast(119L, 100L)
 					&& !com.summy.reliquary.effect.SacredVerdict.shouldDebounceCast(120L, 100L);
 
-			// 同一 tick 重复 R：只允许一次爆炸视觉与一次 21 点伤害。
+			// 同一 tick 重复 R 只允许一次起手，前摇期间不扣血也不标记。
 			com.summy.reliquary.effect.SacredVerdict.clear();
 			Zombie castTarget = spawnTestZombie(player, 3.0D);
 			cleanup.add(castTarget);
@@ -5928,8 +5928,10 @@ public final class ForgeDevCheck {
 			}
 			float castDamage = 100.0F - castTarget.getHealth();
 			boolean duplicateCastBlocked = firstCast && !duplicateCast
-					&& Math.abs(castDamage - 21.0F) < 0.05F
+					&& Math.abs(castDamage) < 0.05F
+					&& !com.summy.reliquary.effect.SacredVerdict.marked(castTarget)
 					&& com.summy.reliquary.effect.SacredVerdict.suppressedCastCountForTest() == 1;
+			com.summy.reliquary.effect.SacredVerdict.cancelCast(player);
 			com.summy.reliquary.effect.SacredVerdict.onDeath(verdictTarget);
 			boolean sacredMarkerDeathCleared = !verdictTarget.hasEffect(
 					SummyReliquary.SACRED_VERDICT_EFFECT);

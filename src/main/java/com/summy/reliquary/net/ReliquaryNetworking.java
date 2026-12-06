@@ -15,7 +15,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class ReliquaryNetworking {
 	/** 协议版本；客户端与服务端必须一致。20 增加暗影隐身和撤离圈目标。 */
-	public static final String VERSION = "24";
+	public static final String VERSION = "25";
 
 	private ReliquaryNetworking() {
 	}

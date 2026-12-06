@@ -59,9 +59,7 @@ public final class CovenantActions {
 		switch (kind) {
 			case LIFE_DEATH -> LifeDeath.onUnequip(player);
 			case DIVINE_INTERVENTION -> DivineIntervention.forget(player);
-			case SACRED_VERDICT -> {
-				// 标记本身无玩家属性；再次佩戴后仍按完整攻击前置结算。
-			}
+			case SACRED_VERDICT -> SacredVerdict.cancelCast(player);
 			case BLOOD_DEBT_ALTAR -> {
 				BloodDebtAltar.onDeathOrUnequip(player);
 			}

@@ -7,6 +7,8 @@ uniform vec3 Right;
 uniform vec3 Up;
 uniform float Radius;
 uniform float Age;
+uniform float HotGain;
+uniform float ShellGain;
 uniform int Seed;
 
 in vec2 screenUv;
@@ -68,6 +70,38 @@ vec3 sparkLight() {
     return light * vec3(1.15, 0.97 - 0.18 * sparkColor.r, 0.90 - 0.39 * sparkColor.r);
 }
 
+// 负时间表示前摇。预备光集中在爆点，短线向内收拢后接上主爆闪。
+vec3 windupLight(vec2 plane, float distance, float obstruction, float pixel) {
+    float age = Age + 8.0;
+    float clip = 1.0 - smoothstep(0.07, 0.45, obstruction);
+    float charge = 0.6 * smoothstep(0.0, 2.0, age) + 0.4 * smoothstep(3.8, 7.9, age);
+    float pinRadius = mix(0.22, 0.15, smoothstep(4.3, 7.9, age));
+    float pin = 1.0 - smoothstep(pinRadius * 0.45, pinRadius + pixel, distance);
+    float halo = 1.0 - smoothstep(0.12, 0.95, distance);
+    float gather = charge * (0.49 * pin + 0.18 * halo * halo);
+    float rotation = randomAt(0) * tau;
+    for (int i = 0; i < 9; ++i) {
+        int index = 150 + i * 5;
+        float local = age - randomAt(index) * 1.05;
+        float pulse = smoothstep(1.85, 3.15, local) * (1.0 - smoothstep(6.15, 7.25, local));
+        if (pulse <= 0.0) continue;
+        float theta = rotation + (float(i) + randomAt(index + 1) * 0.55) * tau / 9.0;
+        vec2 axis = vec2(cos(theta), sin(theta));
+        float travel = 1.0 - smoothstep(1.7, 7.4, local);
+        float end = 0.37 + (1.65 + 1.65 * randomAt(index + 2)) * travel;
+        float length = (0.4 + 0.48 * randomAt(index + 3)) * mix(0.34, 1.0, travel);
+        float start = end - length;
+        float along = dot(plane, axis);
+        float edge = length * 0.30;
+        float taper = smoothstep(start, start + edge, along) * (1.0 - smoothstep(end - edge, end, along));
+        float across = abs(dot(plane, vec2(-axis.y, axis.x)));
+        float width = max(0.034, pixel * 0.63);
+        gather += 0.78 * pulse * taper * (1.0 - smoothstep(width * 0.42, width * 1.65, across));
+    }
+    float kindle = smoothstep(6.25, 7.9, age) * (1.0 - smoothstep(0.12, 0.44, distance));
+    return clamp(clip * (gather * vec3(1.0, 0.69, 0.24) + kindle * vec3(0.31, 0.25, 0.14)), 0.0, 1.0);
+}
+
 void main() {
     float sceneDepth = texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), 0).r;
     if (sparkDepth >= -1.0) {
@@ -86,28 +120,35 @@ void main() {
     float surface = sceneDepth < 1.0 ? max(0.0, dot(ray, unproject(sceneDepth))) : 1.0e7;
     float obstruction = max(0.0, along - surface) / scale;
     vec2 plane = vec2(dot(offset, Right), -dot(offset, Up));
+    if (Age < 0.0) {
+        if (along <= 0.0 || distance > 4.0 || obstruction >= 0.45) discard;
+        float pixel = length(dFdx(ray)) * along / scale;
+        fragColor = vec4(windupLight(plane, distance, obstruction, pixel), 0.0);
+        return;
+    }
     float white = 0.0;
     float gold = 0.0;
     float cool = 0.0;
 
-    float wave = smoothstep(0.87, 1.35, Age) * (1.0 - smoothstep(4.15, 9.75, Age));
-    float front = 8.0 * (0.41 + 0.79 * (1.0 - pow(1.0 - clamp((Age - 0.84) / 8.8, 0.0, 1.0), 2.23)));
+    float wave = smoothstep(1.12, 1.58, Age) * (1.0 - smoothstep(4.15, 9.75, Age));
+    float front = 8.0 * (0.30 + 0.90 * (1.0 - pow(1.0 - clamp((Age - 1.19) / 8.4, 0.0, 1.0), 2.23)));
     float innerFront = front * (0.88 + 0.05 * smoothstep(4.2, 8.8, Age));
     if (wave > 0.0 && distance < front) {
         float path = spherePath(front, lateralSquared, along / scale, surface / scale)
             - spherePath(innerFront, lateralSquared, along / scale, surface / scale);
         float peakPath = 2.0 * sqrt(front * front - innerFront * innerFront);
         float opacity = pow(clamp(path / peakPath, 0.0, 1.0), 1.42);
-        white += wave * opacity * 0.74;
-        cool += wave * opacity * 0.085;
+        white += wave * opacity * 0.74 * ShellGain;
+        cool += wave * opacity * 0.085 * ShellGain;
     }
 
-    if (Age > 0.91 && Age < 6.54 && along > 0.0 && obstruction < 0.69 + 0.12 * distance) {
+    if (HotGain > 0.0 && Age < 6.54 && along > 0.0 && obstruction < 0.69 + 0.12 * distance) {
         float gap = 0.32 + 4.7 * smoothstep(2.65, 6.05, Age);
         float fromCenter = smoothstep(gap, gap + 1.8, distance);
         float angle = atan(plane.y, plane.x) - randomAt(0) * tau;
         float edgePixels = length(dFdx(ray)) * along / (scale * max(distance, 0.35));
         float clip = 1.0 - smoothstep(0.33 + 0.09 * distance, 0.69 + 0.12 * distance, obstruction);
+        float rayWhite = 0.0;
         for (int i = 0; i < 22; ++i) {
             int seedAt = i * 6 + 1;
             if (i % 5 != 2 && randomAt(seedAt) < 0.15) continue;
@@ -126,20 +167,13 @@ void main() {
             float beam = 1.0 - smoothstep(narrow * 0.44, narrow + feather, delta);
             float fringe = 1.0 - smoothstep(narrow, narrow * 2.18 + feather, delta);
             float strength = gain * fromCenter * (1.0 - smoothstep(reach * 0.73, reach, distance)) * clip;
-            white += strength * (0.78 * beam + 0.18 * fringe);
-            cool += strength * (0.055 * beam + 0.025 * fringe);
+            rayWhite += strength * (0.78 * beam + 0.18 * fringe);
+            cool += strength * (0.055 * beam + 0.025 * fringe) * HotGain;
         }
+        white += clamp(rayWhite, 0.0, 1.0) * HotGain;
     }
 
-    float kindle = smoothstep(0.05, 0.28, Age) * (1.0 - smoothstep(0.62, 1.22, Age));
-    float core = smoothstep(1.61, 2.10, Age) * (1.0 - smoothstep(2.58, 5.95, Age));
-    if (kindle > 0.0 && distance < 4.8 && along > 0.0) {
-        float local = length(vec2(distance, obstruction));
-        float spot = 1.0 - smoothstep(0.12, 0.78, local);
-        float halo = 1.0 - smoothstep(0.72, 4.8, local);
-        white += kindle * (0.90 * spot + 0.24 * halo);
-        gold += kindle * 0.23 * spot;
-    }
+    float core = smoothstep(0.89, 2.05, Age) * (1.0 - smoothstep(2.58, 5.95, Age)) * HotGain;
     if (core > 0.0 && distance < 6.7 && along > 0.0) {
         float coreScale = 0.65 + 0.43 * smoothstep(1.56, 2.50, Age);
         vec2 p = plane / coreScale;
@@ -151,13 +185,13 @@ void main() {
             + lobe(p, vec2(1.87, .24), vec2(2.95, 1.05), .43, .78)
             + lobe(p, vec2(-1.69, -.66), vec2(3.76, 1.18), .71, .62)
             + lobe(p, vec2(1.38, -1.30), vec2(3.16, 1.06), -.80, .65);
-        white += core * clip * glare;
+        white += core * clamp(clip * glare, 0.0, 1.0);
         gold += core * clip * (0.28 * centerGlow + 0.11 * clamp(glare, 0.0, 1.0));
     }
-    if (sceneDepth < 1.0 && (kindle > 0.0 || core > 0.0)) {
+    if (sceneDepth < 1.0 && core > 0.0) {
         float hitRadius = length(vec2(distance, (surface - along) / scale));
         float spill = 1.0 - smoothstep(0.45, 9.6, hitRadius);
-        gold += (0.15 * kindle + 0.38 * core) * pow(spill, 1.75);
+        gold += 0.38 * core * pow(spill, 1.75);
     }
 
     if (white <= 0.0 && gold <= 0.0) discard;

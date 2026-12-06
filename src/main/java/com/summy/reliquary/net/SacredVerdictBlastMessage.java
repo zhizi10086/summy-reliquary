@@ -9,21 +9,27 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** 成功施放后同步一次命中点和爆炸半径。 */
-public record SacredVerdictBlastMessage(Vec3 center, float radius) implements CustomPacketPayload {
+/** 同步裁决的锁定爆点、实际判定半径和施法阶段。 */
+public record SacredVerdictBlastMessage(long castId, Phase phase, Vec3 center, double radius) implements CustomPacketPayload {
+	public static final int WINDUP_TICKS = 8;
+	public enum Phase { WINDUP, BURST, CANCEL }
+
 	public static final Type<SacredVerdictBlastMessage> TYPE = new Type<>(SummyReliquary.id("sacred_verdict_blast"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, SacredVerdictBlastMessage> CODEC =
 			StreamCodec.of((buffer, message) -> message.encode(buffer), SacredVerdictBlastMessage::new);
 
 	public SacredVerdictBlastMessage(FriendlyByteBuf buffer) {
-		this(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()), buffer.readFloat());
+		this(buffer.readVarLong(), buffer.readEnum(Phase.class),
+				new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()), buffer.readDouble());
 	}
 
 	public void encode(FriendlyByteBuf buffer) {
+		buffer.writeVarLong(castId);
+		buffer.writeEnum(phase);
 		buffer.writeDouble(center.x);
 		buffer.writeDouble(center.y);
 		buffer.writeDouble(center.z);
-		buffer.writeFloat(radius);
+		buffer.writeDouble(radius);
 	}
 
 	public void handle(IPayloadContext context) {
