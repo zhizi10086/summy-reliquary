@@ -1276,5 +1276,7 @@
   "config.summy_reliquary.option.demon_pact.absorption_per_black_heart.description": "Damage one black heart can absorb, in health points.",
   "config.summy_reliquary.option.demon_pact.black_shatter_invulnerable_seconds.description": "How long you stay invulnerable when your black hearts run out, in seconds.",
   "commands.summy_reliquary.verdict_speed": "Sacred Verdict animation speed: %s×. Applies locally on the next cast.",
+  "commands.summy_reliquary.verdict_full_flash.enabled": "Full-brightness Sacred Verdict flashes enabled. Nearby blasts will also flash bright white.",
+  "commands.summy_reliquary.verdict_full_flash.disabled": "Full-brightness Sacred Verdict flashes disabled. Nearby flashes are dimmed again.",
   "commands.summy_reliquary.hex_speed": "Hex Seal animation speed: %s×. Applies locally on the next cast."
 }
