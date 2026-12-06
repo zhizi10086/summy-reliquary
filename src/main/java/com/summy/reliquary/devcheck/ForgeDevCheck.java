@@ -273,7 +273,6 @@ public final class ForgeDevCheck {
 				case 1620 -> checkLustHiddenTrigger(player);
 				case 1640 -> checkSinMessageColors(player);
 				case 1660 -> checkDeathImmunity(player);
-				case 1680 -> checkChargeParticles(player);
 				case 1700 -> checkUnforgivableDescription(player);
 				case 1720 -> checkGluttonyTickClamp(player);
 				case 1740 -> checkSinThresholds(player);
@@ -2868,15 +2867,6 @@ public final class ForgeDevCheck {
 				trials, triggered, rate, healthAfter, player.getMaxHealth() / 2.0F, guarded, hurt.isCanceled()));
 	}
 
-	/** 蓄力粒子：半径随进度收缩、圆心低于眼睛 */
-	private static void checkChargeParticles(ServerPlayer player) {
-		double start = com.summy.reliquary.effect.RevelationBeam.chargeRingRadius(0.0D);
-		double middle = com.summy.reliquary.effect.RevelationBeam.chargeRingRadius(0.5D);
-		double end = com.summy.reliquary.effect.RevelationBeam.chargeRingRadius(1.0D);
-		double centerY = com.summy.reliquary.effect.RevelationBeam.chargeCenter(player).y;
-		log(String.format("蓄力粒子：半径 进度0=%.2f、0.5=%.2f、1=%.2f（应 1.90 → 1.15 → 0.40 单调收缩）；"
-				+ "圆心 y=%.2f 眼睛 y=%.2f（应更低）", start, middle, end, centerY, player.getEyeY()));
-	}
 
 	/** 成就「罪无可赦」：描述第二段应为 #8B0000 + 斜体 */
 	private static void checkUnforgivableDescription(ServerPlayer player) {
@@ -6125,10 +6115,10 @@ public final class ForgeDevCheck {
 			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
-					&& "25".equals(protocol);
+					&& "26".equals(protocol);
 			if (!config) {
 				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
-								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 25）",
+								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 26）",
 						verdictDefault, debtThresholdDefault, covenantEnabled,
 						covenantChance, covenantPity, protocol));
 			}

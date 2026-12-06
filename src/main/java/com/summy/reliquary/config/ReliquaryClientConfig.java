@@ -15,6 +15,9 @@ public final class ReliquaryClientConfig {
 	private static final ForgeConfigSpec.BooleanValue VERDICT_FULL_FLASH;
 	private static final ForgeConfigSpec.DoubleValue HEX_SEAL_SPEED;
 
+	private static final ForgeConfigSpec.BooleanValue BEAM_FIRST_PERSON_FLASH;
+	private static final ForgeConfigSpec.BooleanValue BEAM_FULL_FLASH;
+
 	static {
 		var builder = new ForgeConfigSpec.Builder();
 		builder.translation("config.summy_reliquary.group.effects").push("effects");
@@ -27,6 +30,12 @@ public final class ReliquaryClientConfig {
 		HEX_SEAL_SPEED = builder.comment("厄咒之印爆发和余光的动画速度。1.0 倍为默认节奏，仅影响本机画面。")
 				.translation("config.summy_reliquary.option.effects.hex_seal_speed_multiplier")
 				.defineInRange("hex_seal_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
+		BEAM_FIRST_PERSON_FLASH = builder.comment("启示之光与恶魔之焰发射时显示第一人称爆闪。仅影响本机画面。\n警告：近距离爆闪可能引起不适。")
+				.translation("config.summy_reliquary.option.effects.beam_first_person_flash")
+				.define("beam_first_person_flash", false);
+		BEAM_FULL_FLASH = builder.comment("启示之光与恶魔之焰发射时使用第三人称满亮度爆闪。仅影响本机画面。\n警告：近距离爆闪可能引起不适。")
+				.translation("config.summy_reliquary.option.effects.beam_full_flash")
+				.define("beam_full_flash", false);
 		builder.pop();
 		SPEC = builder.build();
 	}
@@ -60,4 +69,13 @@ public final class ReliquaryClientConfig {
 		HEX_SEAL_SPEED.set(speed);
 		SPEC.save();
 	}
+
+	public static boolean beamFirstPersonFlash() {
+		return SPEC.isLoaded() && BEAM_FIRST_PERSON_FLASH.get();
+	}
+
+	public static boolean beamFullFlash() {
+		return SPEC.isLoaded() && BEAM_FULL_FLASH.get();
+	}
+
 }

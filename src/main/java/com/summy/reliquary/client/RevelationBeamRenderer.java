@@ -11,6 +11,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.effect.RevelationBeam.BeamKind;
 import com.summy.reliquary.net.RevelationBeamMessage;
+import com.summy.reliquary.config.ReliquaryClientConfig;
+import net.minecraft.util.Mth;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -38,8 +40,7 @@ import java.util.Map;
 /** 按服务端快照绘制程序化光束，使用世界深度裁切。 */
 @Mod.EventBusSubscriber(modid = SummyReliquary.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class RevelationBeamRenderer {
-	private static final int FADE_IN_TICKS = 2;
-	private static final int FADE_OUT_TICKS = 8;
+	private static final double MOUTH_OFFSET = 0.80D;
 	private static final Map<Long, Beam> BEAMS = new HashMap<>();
 	private static ShaderInstance shader;
 	private static RenderTarget depth;
@@ -100,27 +101,51 @@ public final class RevelationBeamRenderer {
 		BEAMS.values().removeIf(beam -> beam.endTick <= tick);
 		if (shader == null || BEAMS.isEmpty()) return;
 
-		double now = tick + event.getPartialTick();
+		float framePartial = event.getPartialTick();
+		double now = tick + framePartial;
 		Vec3 camera = event.getCamera().getPosition();
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
 		List<Draw> draws = new ArrayList<>(BEAMS.size());
 		for (Beam beam : BEAMS.values()) {
 			float age = (float) (now - beam.startTick);
-			float fade = Math.max(0.0F, Math.min(1.0F, Math.min(age / FADE_IN_TICKS,
-					(float) (beam.endTick - now) / FADE_OUT_TICKS)));
-			if (fade == 0.0F) continue;
-			double partial = Math.max(0.0D, Math.min(1.0D, now - beam.poseTick));
-			Vec3 origin = beam.previousOrigin.lerp(beam.origin, partial).subtract(camera);
+			float remaining = (float) (beam.endTick - now);
+			var caster = currentLevel.getEntity(beam.caster);
+			boolean self = client.player != null && beam.caster == client.player.getId();
+			boolean first = caster != null && caster == event.getCamera().getEntity()
+					&& client.options.getCameraType().isFirstPerson();
+			boolean charging = beam.chargeTicks > 0;
+			double partial = Mth.clamp(now - beam.poseTick, 0.0D, 1.0D);
+			Vec3 eye = beam.previousOrigin.lerp(beam.origin, partial);
 			Vec3 axis = beam.previousDirection.lerp(beam.direction, partial).normalize();
+			if (charging && caster != null) {
+				eye = caster.getEyePosition(framePartial);
+				axis = caster.getViewVector(framePartial);
+			}
+			Vec3 origin = eye.add(axis.scale(MOUTH_OFFSET)).subtract(camera);
+			float length = Math.max(0.01F, beam.length - (float) MOUTH_OFFSET);
 			float radius = Math.max(0.035F, beam.radius);
-			Vec3 end = origin.add(axis.scale(beam.length));
-			Vector4f area = bounds(clip, origin, end, radius * 1.19F);
-			if (area != null) draws.add(new Draw(origin, axis, beam.length, radius, age, fade, beam.kind, beam.phase, area));
+			Vec3 end = charging ? origin : origin.add(axis.scale(length));
+			float extent = charging ? 5.4F : Math.max(radius * 1.3F, age < 2.35F ? 2.6F : 0.1F);
+			Vector4f area = bounds(clip, origin, end, extent);
+			if (area == null) continue;
+			int view = first ? 0 : self ? 2 : 1;
+			float flash = first ? (ReliquaryClientConfig.beamFirstPersonFlash() ? 1 : 0)
+					: ReliquaryClientConfig.beamFullFlash() ? 1 : flashGain(origin.length());
+			Vec3 feet = self && !first ? client.player.getPosition(framePartial).subtract(camera) : Vec3.ZERO;
+			float height = self && !first ? client.player.getBbHeight() : 0;
+			float ageOrProgress = charging ? Mth.clamp(age / beam.chargeTicks, 0, 1) : age;
+			draws.add(new Draw(origin, axis, length, radius, ageOrProgress, remaining, beam.kind, view,
+					charging, flash, feet, height, area));
 		}
 		if (draws.isEmpty()) return;
 		// 保存云层绘制前的深度。云层之后合成时，实心地形仍能挡住光束。
 		copySceneDepth(client.getMainRenderTarget());
 		deferred = new Frame(clip.invert(), draws);
+	}
+
+	private static float flashGain(double distance) {
+		float t = (float) Mth.clamp((distance - 2.0D) / 12.0D, 0.0D, 1.0D);
+		return 0.25F + 0.75F * t * t * (3.0F - 2.0F * t);
 	}
 
 	private static Vector4f bounds(Matrix4f clip, Vec3 origin, Vec3 end, float extent) {
@@ -194,8 +219,12 @@ public final class RevelationBeamRenderer {
 				shader.safeGetUniform("BeamLength").set(draw.length());
 				shader.safeGetUniform("Radius").set(draw.radius());
 				shader.safeGetUniform("Age").set(draw.age());
-				shader.safeGetUniform("Fade").set(draw.fade());
-				shader.safeGetUniform("Phase").set(draw.phase());
+				shader.safeGetUniform("Remaining").set(draw.remaining());
+				shader.safeGetUniform("View").set(draw.view());
+				shader.safeGetUniform("Charging").set(draw.charging() ? 1 : 0);
+				shader.safeGetUniform("Flash").set(draw.flash());
+				shader.safeGetUniform("Feet").set((float) draw.feet().x, (float) draw.feet().y, (float) draw.feet().z);
+				shader.safeGetUniform("BodyHeight").set(draw.height());
 				shader.safeGetUniform("Demon").set(draw.kind() == BeamKind.DEMON_FLAME ? 1 : 0);
 				shader.apply();
 				RenderSystem.enableBlend();
@@ -228,15 +257,16 @@ public final class RevelationBeamRenderer {
 
 	private record Frame(Matrix4f inverseClip, List<Draw> draws) {}
 
-	private record Draw(Vec3 origin, Vec3 axis, float length, float radius, float age, float fade, BeamKind kind,
-			float phase, Vector4f area) {}
+	private record Draw(Vec3 origin, Vec3 axis, float length, float radius, float age, float remaining,
+			BeamKind kind, int view, boolean charging, float flash, Vec3 feet, float height, Vector4f area) {}
 
 	private static final class Beam {
 		private final BeamKind kind;
 		private final float length;
 		private final float radius;
 		private final long startTick;
-		private final float phase;
+		private final int caster;
+		private final int chargeTicks;
 		private long endTick;
 		private long poseTick;
 		private Vec3 previousOrigin;
@@ -248,8 +278,9 @@ public final class RevelationBeamRenderer {
 			this.kind = BeamKind.byOrdinal(message.kind());
 			this.length = message.length();
 			this.radius = message.radius();
-			this.startTick = now;
-			this.phase = ((message.id() * 0x9E3779B9L) & 255) * (6.2831855F / 256);
+			this.startTick = now - message.ageTicks();
+			this.caster = message.caster();
+			this.chargeTicks = message.chargeTicks();
 			this.origin = message.origin();
 			this.direction = message.direction().normalize();
 		}

@@ -10,7 +10,6 @@ import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -88,26 +87,28 @@ public final class RevelationBeam {
 	/** 正在蓄力的玩家 → 蓄力状态（开始 tick + 超时 tick） */
 	private static final Map<UUID, Charge> CHARGING = new HashMap<>();
 
-	// ===== 蓄力粒子的纯表现常量（唯一调参入口；按约定不进配置文件） =====
-	/** 刚开始蓄力时的环绕半径（格） */
-	private static final double CHARGE_RING_START = 1.9D;
-	/** 蓄满时的环绕半径（格）：半径一路收缩，形成"向中心聚拢"的观感 */
-	private static final double CHARGE_RING_END = 0.4D;
-	/** 圆心高度 = 脚底 + 身高 × 该系数（0.55 ≈ 胸口） */
-	private static final double CHARGE_CENTER_HEIGHT_FACTOR = 0.55D;
-	/** 圆心整体再下移的格数（把粒子压到视线下方，避免挡视野） */
-	private static final double CHARGE_CENTER_DROP = 0.35D;
-	/** 每隔多少 tick 生成一次粒子（2 = 密度减半） */
-	private static final int CHARGE_PARTICLE_INTERVAL = 2;
-	/** 每次生成多少个粒子 */
-	private static final int CHARGE_PARTICLES_PER_BURST = 2;
-	/** 允许生成粒子的角度弧上取几个等分点 */
-	private static final int CHARGE_RING_STEPS = 8;
-	/** 以视线方向为中心、多少度以内不生成粒子（避免糊在视野中央） */
-	private static final double CHARGE_FRONT_EXCLUDE_DEGREES = 20.0D;
+	private static final class Charge {
+		private final long id = ++nextBeamId;
+		private final ServerPlayer player;
+		private final ServerLevel level;
+		private final BeamKind kind;
+		private final long startTick;
+		private final long expireTick;
+		private final Set<ServerPlayer> viewers = new HashSet<>();
 
-	/** 一次蓄力的状态：种类 + 开始 tick + 失效 tick */
-	private record Charge(BeamKind kind, long startTick, long expireTick) {
+		private Charge(ServerPlayer player, BeamKind kind, long startTick, long expireTick) {
+			this.player = player;
+			this.level = player.serverLevel();
+			this.kind = kind;
+			this.startTick = startTick;
+			this.expireTick = expireTick;
+		}
+
+		private RevelationBeamMessage snapshot(long now) {
+			return new RevelationBeamMessage(id, player.getEyePosition(), player.getLookAngle(), 0, 0,
+					(int) (expireTick - now), kind.ordinal(), player.getId(), chargeTicks(player, kind),
+					(int) (now - startTick));
+		}
 	}
 
 	private RevelationBeam() {
@@ -119,7 +120,7 @@ public final class RevelationBeam {
 			per.remove(player.getUUID());
 		}
 		// 1.7.3：蓄力状态也一并清掉（创世纪重置后不该还留着"蓄到一半"的状态）
-		CHARGING.remove(player.getUUID());
+		stopCharging(player.getUUID());
 	}
 
 	/** 自检用：人为制造"冷却中 + 正在蓄力"（1.7.3 用来验证创世纪会把两者都清掉） */
@@ -130,7 +131,7 @@ public final class RevelationBeam {
 		for (BeamKind kind : BeamKind.values()) {
 			readyMap(kind).put(player.getUUID(), until);
 		}
-		CHARGING.put(player.getUUID(), new Charge(BeamKind.HOLY, player.level().getGameTime(), until));
+		CHARGING.put(player.getUUID(), new Charge(player, BeamKind.HOLY, player.level().getGameTime(), until));
 	}
 
 	/** 自检用：当前剩余冷却 tick（取所有光束类型的最大值） */
@@ -298,7 +299,7 @@ public final class RevelationBeam {
 
 	/** 某个种类的冷却表（按需创建） */
 	static CompoundTag freezeCooldowns(ServerPlayer player, long now) {
-		CHARGING.remove(player.getUUID());
+		stopCharging(player.getUUID());
 		CompoundTag frozen = new CompoundTag();
 		for (BeamKind kind : BeamKind.values()) {
 			long remaining = readyAt(kind, player.getUUID()) - now;
@@ -331,7 +332,7 @@ public final class RevelationBeam {
 	 * 客户端通知蓄力状态变化。
 	 *
 	 * <p>开始蓄力时校验"佩戴终末天启 + 不在冷却"，并记录最长蓄力时长（配置值 + 少量宽限）；
-	 * 结束/中断直接清除。期间由 {@link #tickServer} 生成附近可见的白色粒子。
+	 * 结束或中断撤掉快照。附近客户端用服务器进度绘制汇聚光。
 	 */
 	public static void setCharging(ServerPlayer player, boolean charging) {
 		if (charging && HardcoreRevivalCompat.isKnockedOut(player)) {
@@ -339,7 +340,7 @@ public final class RevelationBeam {
 		}
 		UUID id = player.getUUID();
 		if (!charging) {
-			CHARGING.remove(id);
+			stopCharging(id);
 			return;
 		}
 		// 1.6.4：V 键现在可能放两种光束（恶魔之焰优先），两者共用一个蓄力登记
@@ -351,7 +352,10 @@ public final class RevelationBeam {
 		if (now < readyAt(kind, id)) {
 			return;
 		}
-		CHARGING.put(id, new Charge(kind, now, now + chargeTicks(player, kind) + 5L));
+		stopCharging(id);
+		Charge charge = new Charge(player, kind, now, now + chargeTicks(player, kind) + 5L);
+		CHARGING.put(id, charge);
+		publish(charge.level, charge.viewers, charge.snapshot(now), true);
 	}
 
 	/** 该玩家是否正在蓄力（自检用） */
@@ -393,7 +397,8 @@ public final class RevelationBeam {
 		}
 		Vec3 direction = look.normalize();
 		Vec3 origin = player.getEyePosition();
-		ActiveBeam beam = new ActiveBeam(kind, level, damageSource(level, player, damageTypePath(kind)),
+		stopCharging(player.getUUID());
+		ActiveBeam beam = new ActiveBeam(kind, level, player, damageSource(level, player, damageTypePath(kind)),
 				origin, direction,
 				// 启示之光：佩戴神性时用它的覆盖值（射程 35 / 半径 3）；恶魔之焰：走 [brimstone]
 				length(player, kind), radius(player, kind),
@@ -457,67 +462,28 @@ public final class RevelationBeam {
 		}
 	}
 
-	/** 蓄力期间：在身前生成白色粒子（附近玩家都能看到），并及时清理失效状态 */
+	/** 按阶段同步给附近玩家，退出范围与中断时及时撤销。 */
 	private static void tickCharging(MinecraftServer server) {
-		if (CHARGING.isEmpty()) {
-			return;
-		}
-		Iterator<Map.Entry<UUID, Charge>> iterator = CHARGING.entrySet().iterator();
+		Iterator<Charge> iterator = CHARGING.values().iterator();
 		while (iterator.hasNext()) {
-			Map.Entry<UUID, Charge> entry = iterator.next();
-			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-			// 1.6.4：卸下对应的饰品（硫磺火 / 天启·神性）即中断充能
-			if (player == null || !player.isAlive() || kindFor(player) != entry.getValue().kind()
-					|| player.serverLevel().getGameTime() > entry.getValue().expireTick()) {
+			Charge charge = iterator.next();
+			ServerPlayer player = charge.player;
+			long now = charge.level.getGameTime();
+			if (server.getPlayerList().getPlayer(player.getUUID()) != player || !player.isAlive()
+					|| player.serverLevel() != charge.level || HardcoreRevivalCompat.isKnockedOut(player)
+					|| kindFor(player) != charge.kind || now >= charge.expireTick) {
+				stopVisual(charge.level, charge.viewers, charge.snapshot(now).stopped());
 				iterator.remove();
 				continue;
 			}
-			spawnChargeParticles(player, entry.getValue());
+			publish(charge.level, charge.viewers, charge.snapshot(now), (now - charge.startTick) % 4L == 0L);
 		}
 	}
 
-	/**
-	 * 蓄力粒子的半径随进度收缩：从 {@value #CHARGE_RING_START} 格收到 {@value #CHARGE_RING_END} 格。
-	 *
-	 * <p>几何上就是"周围生成、越蓄越向中心聚拢"；纯表现常量，不进配置。
-	 */
-	public static double chargeRingRadius(double progress) {
-		double clamped = Math.max(0.0D, Math.min(1.0D, progress));
-		return CHARGE_RING_START + (CHARGE_RING_END - CHARGE_RING_START) * clamped;
-	}
-
-	/** 自检用：蓄力粒子的圆心（胸口再下移一点，保证不挡视线） */
-	public static Vec3 chargeCenter(ServerPlayer player) {
-		return player.position().add(0.0D,
-				player.getBbHeight() * CHARGE_CENTER_HEIGHT_FACTOR - CHARGE_CENTER_DROP, 0.0D);
-	}
-
-	/** 蓄力粒子：身体侧下方环绕一圈的白色 END_ROD，半径随进度收缩（密度约为旧版的 1/3） */
-	private static void spawnChargeParticles(ServerPlayer player, Charge charge) {
-		ServerLevel level = player.serverLevel();
-		long now = level.getGameTime();
-		if (now % CHARGE_PARTICLE_INTERVAL != 0L) {
-			return;
-		}
-		int needed = Math.max(1, chargeTicks(player, charge.kind()));
-		double progress = (now - charge.startTick()) / (double) needed;
-		double radius = chargeRingRadius(progress);
-
-		Vec3 center = chargeCenter(player);
-		// 以视线方向为 0°：排除正前方 ±20° 的扇形，只在其余弧段上取点
-		double front = Math.toRadians(CHARGE_FRONT_EXCLUDE_DEGREES);
-		double arcSpan = Math.PI * 2.0D - front * 2.0D;
-		double yawRadians = Math.toRadians(player.getYRot());
-		long step = now / CHARGE_PARTICLE_INTERVAL;
-		for (int index = 0; index < CHARGE_PARTICLES_PER_BURST; index++) {
-			double ratio = ((step + index * 2L) % CHARGE_RING_STEPS) / (double) CHARGE_RING_STEPS;
-			double angle = yawRadians + front + ratio * arcSpan;
-			double x = center.x - Math.sin(angle) * radius;
-			double z = center.z + Math.cos(angle) * radius;
-			level.sendParticles(charge.kind() == BeamKind.DEMON_FLAME
-					? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.END_ROD,
-					x, center.y, z, 1,
-					0.05D, 0.05D, 0.05D, 0.0D);
+	private static void stopCharging(UUID caster) {
+		Charge charge = CHARGING.remove(caster);
+		if (charge != null) {
+			stopVisual(charge.level, charge.viewers, charge.snapshot(charge.level.getGameTime()).stopped());
 		}
 	}
 
@@ -638,35 +604,35 @@ public final class RevelationBeam {
 		return new DamageSource(holder, caster, caster);
 	}
 
-	/** 首次进入范围或束轴变化时发送快照，离开范围时清除光束。 */
 	private static void syncViewers(ActiveBeam beam, long now, boolean changed) {
+		publish(beam.level, beam.viewers, beam.snapshot(now), changed);
+	}
+
+	/** 首次进入范围或姿态变化时发送快照，离开范围时撤掉对应特效。 */
+	private static void publish(ServerLevel level, Set<ServerPlayer> viewers, RevelationBeamMessage snapshot,
+			boolean changed) {
 		double range = ReliquaryConfig.beamBroadcastRadius();
 		double rangeSquared = range * range;
-		var snapshot = new RevelationBeamMessage(beam.id, beam.origin, beam.direction, (float) beam.length,
-				(float) beam.radius, (int) (beam.endAt - now), beam.kind.ordinal());
-		beam.viewers.removeIf(viewer -> {
-			if (viewer.isRemoved() || viewer.serverLevel() != beam.level) {
-				return true;
-			}
-			if (viewer.distanceToSqr(beam.origin) <= rangeSquared) {
-				return false;
-			}
+		viewers.removeIf(viewer -> {
+			if (viewer.isRemoved() || viewer.serverLevel() != level) return true;
+			if (viewer.distanceToSqr(snapshot.origin()) <= rangeSquared) return false;
 			ReliquaryNetworking.sendBeam(viewer, snapshot.stopped());
 			return true;
 		});
-		for (ServerPlayer viewer : beam.level.players()) {
-			if (viewer.distanceToSqr(beam.origin) <= rangeSquared && (beam.viewers.add(viewer) || changed)) {
+		for (ServerPlayer viewer : level.players()) {
+			if (viewer.distanceToSqr(snapshot.origin()) <= rangeSquared && (viewers.add(viewer) || changed)) {
 				ReliquaryNetworking.sendBeam(viewer, snapshot);
 			}
 		}
 	}
 
 	private static void stopVisual(ActiveBeam beam) {
-		var stopped = new RevelationBeamMessage(beam.id, beam.origin, beam.direction, 0, 0, 0, beam.kind.ordinal());
-		for (ServerPlayer viewer : beam.viewers) {
-			if (!viewer.isRemoved() && viewer.serverLevel() == beam.level) {
-				ReliquaryNetworking.sendBeam(viewer, stopped);
-			}
+		stopVisual(beam.level, beam.viewers, beam.snapshot(beam.level.getGameTime()).stopped());
+	}
+
+	private static void stopVisual(ServerLevel level, Set<ServerPlayer> viewers, RevelationBeamMessage stopped) {
+		for (ServerPlayer viewer : viewers) {
+			if (!viewer.isRemoved() && viewer.serverLevel() == level) ReliquaryNetworking.sendBeam(viewer, stopped);
 		}
 	}
 
@@ -677,6 +643,8 @@ public final class RevelationBeam {
 		private final ServerLevel level;
 		private final DamageSource source;
 		private final UUID casterId;
+		private final int casterEntityId;
+		private final long startTick;
 		private Vec3 origin;
 		private Vec3 direction;
 		private long poseTick;
@@ -691,7 +659,7 @@ public final class RevelationBeam {
 		private long nextDamageAt;
 		private int ticksApplied;
 
-		private ActiveBeam(BeamKind kind, ServerLevel level, DamageSource source, Vec3 origin, Vec3 direction,
+		private ActiveBeam(BeamKind kind, ServerLevel level, ServerPlayer caster, DamageSource source, Vec3 origin, Vec3 direction,
 				double length, double radius, float damagePerTick, int durationTicks, long intervalTicks,
 				long now) {
 			this.kind = kind;
@@ -699,6 +667,8 @@ public final class RevelationBeam {
 			this.source = source;
 			Entity causing = source.getEntity();
 			this.casterId = causing == null ? new UUID(0L, 0L) : causing.getUUID();
+			this.casterEntityId = caster.getId();
+			this.startTick = now;
 			this.origin = origin;
 			this.direction = direction;
 			this.poseTick = now;
@@ -710,6 +680,11 @@ public final class RevelationBeam {
 			this.endAt = now + this.durationTicks;
 			// 发射瞬间先结算一次，之后每 intervalTicks 一次
 			this.nextDamageAt = now;
+		}
+
+		private RevelationBeamMessage snapshot(long now) {
+			return new RevelationBeamMessage(id, origin, direction, (float) length, (float) radius,
+					(int) (endAt - now), kind.ordinal(), casterEntityId, 0, (int) (now - startTick));
 		}
 	}
 }

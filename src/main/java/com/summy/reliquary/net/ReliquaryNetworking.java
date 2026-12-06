@@ -30,7 +30,7 @@ public final class ReliquaryNetworking {
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
 	// 23：新增神圣裁决爆炸视觉消息。
-	private static final String VERSION = "25";
+	private static final String VERSION = "26";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),
