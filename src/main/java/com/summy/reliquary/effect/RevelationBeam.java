@@ -10,7 +10,6 @@ import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -411,9 +410,6 @@ public final class RevelationBeam {
 			level.playSound(null, player.getX(), player.getY(), player.getZ(),
 					SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0F, 1.4F);
 		}
-		// 发射瞬间先铺一层粒子 + 枪口闪光；之后的每 tick 由 tickServer 继续补粒子
-		spawnBeamParticles(level, origin, direction, beam.length, beam.radius, kind);
-		level.sendParticles(ParticleTypes.FLASH, origin.x, origin.y, origin.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
 		syncViewers(beam, now, true);
 		player.displayClientMessage(Component.translatable(kind.messageKey("fired")), true);
 		SummyReliquary.LOGGER.info("[Summy Reliquary] {} 发射{}：持续 {} 秒、每 {} tick 结算 {} 点",
@@ -449,7 +445,6 @@ public final class RevelationBeam {
 					beam.nextDamageAt += beam.intervalTicks;
 				}
 				if (now < beam.endAt) {
-					spawnBeamParticles(beam.level, beam.origin, beam.direction, beam.length, beam.radius, beam.kind);
 					syncViewers(beam, now, !oldOrigin.equals(beam.origin) || !oldDirection.equals(beam.direction));
 					continue;
 				}
@@ -641,23 +636,6 @@ public final class RevelationBeam {
 			return level.damageSources().magic();
 		}
 		return new DamageSource(holder, caster, caster);
-	}
-
-	/** 粒子：启示之光 = 白色 END_ROD + 金色 WAX_ON；恶魔之焰 = 火焰 + 灵魂火（1.6.4） */
-	private static void spawnBeamParticles(ServerLevel level, Vec3 origin, Vec3 direction, double length,
-			double radius, BeamKind kind) {
-		int index = 0;
-		for (double distance = 0.5D; distance < length; distance += 1.0D, index++) {
-			Vec3 point = origin.add(direction.scale(distance));
-			ParticleOptions particle;
-			if (kind == BeamKind.DEMON_FLAME) {
-				particle = index % 2 == 0 ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME;
-			} else {
-				particle = index % 2 == 0 ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON;
-			}
-			level.sendParticles(particle, point.x, point.y, point.z, 2,
-					radius * 0.3D, radius * 0.3D, radius * 0.3D, 0.0D);
-		}
 	}
 
 	/** 首次进入范围或束轴变化时发送快照，离开范围时清除光束。 */

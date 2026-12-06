@@ -1233,7 +1233,7 @@
   "gui.summy_reliquary.config.reset_all_title": "Restore all defaults?",
   "config.summy_reliquary.group.effects": "Local Effects",
   "config.summy_reliquary.option.effects.sacred_verdict_full_flash": "Sacred Verdict · Full-Brightness Flash",
-  "config.summy_reliquary.option.effects.sacred_verdict_full_flash.description": "Show a strong white flash even up close or inside the blast.",
+  "config.summy_reliquary.option.effects.sacred_verdict_full_flash.description": "Show a strong white flash even up close or inside the blast.\nWarning: Close-range white flashes may cause discomfort.",
   "config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier": "Sacred Verdict · Animation Speed",
   "config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier.description": "Adjust the explosion animation. 1.0× is the default speed.",
   "config.summy_reliquary.option.effects.hex_seal_speed_multiplier": "Hex Seal · Animation Speed",

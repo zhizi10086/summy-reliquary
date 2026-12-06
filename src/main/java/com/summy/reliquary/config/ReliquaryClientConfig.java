@@ -18,7 +18,7 @@ public final class ReliquaryClientConfig {
 	static {
 		var builder = new ModConfigSpec.Builder();
 		builder.translation("config.summy_reliquary.group.effects").push("effects");
-		VERDICT_FULL_FLASH = builder.comment("神圣裁决满亮度爆闪。开启后，近处和爆炸范围内也会出现强烈白闪。仅影响本机画面。")
+		VERDICT_FULL_FLASH = builder.comment("神圣裁决满亮度爆闪。开启后，近处和爆炸范围内也会出现强烈白闪。仅影响本机画面。\n警告：近距离白闪可能引起不适。")
 				.translation("config.summy_reliquary.option.effects.sacred_verdict_full_flash")
 				.define("sacred_verdict_full_flash", false);
 		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
