@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryClientConfig;
@@ -94,7 +95,22 @@ public final class SacredVerdictBlastRenderer {
 			showSpeed(selected);
 			return 1;
 		}));
-		event.getDispatcher().register(Commands.literal("summyreliquary").then(speed).then(HexSealCastRenderer.speedCommand()));
+		var fullFlash = Commands.literal("verdict-full-flash")
+				.executes(context -> showFullFlash(ReliquaryClientConfig.verdictFullFlash()))
+				.then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
+					boolean enabled = BoolArgumentType.getBool(context, "enabled");
+					ReliquaryClientConfig.setVerdictFullFlash(enabled);
+					return showFullFlash(enabled);
+				}));
+		event.getDispatcher().register(Commands.literal("summyreliquary")
+				.then(speed).then(fullFlash).then(HexSealCastRenderer.speedCommand()));
+	}
+
+	private static int showFullFlash(boolean enabled) {
+		Minecraft.getInstance().gui.getChat().addMessage(Component.translatable(enabled
+				? "commands.summy_reliquary.verdict_full_flash.enabled"
+				: "commands.summy_reliquary.verdict_full_flash.disabled"));
+		return 1;
 	}
 
 	private static void showSpeed(double speed) {
@@ -177,6 +193,7 @@ public final class SacredVerdictBlastRenderer {
 	}
 
 	private static float flashRecovery(Vec3 center, double radius, AABB player, double cameraDistance) {
+		if (ReliquaryClientConfig.verdictFullFlash()) return 1.0F;
 		// 以玩家碰撞箱与同一个伤害方盒判断，第三人称拉远镜头也不会恢复白核。
 		double edgeGap = 4.0;
 		if (player != null) {

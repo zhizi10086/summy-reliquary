@@ -2,7 +2,7 @@ package com.summy.reliquary.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/** 单独保存本机的动画速度，联机时仍可由玩家自行修改。 */
+/** 保存本机的特效设置，联机时仍可由玩家自行修改。 */
 public final class ReliquaryClientConfig {
 	public static final double MIN_SPEED = 0.1;
 	public static final double MAX_SPEED = 4.0;
@@ -12,6 +12,7 @@ public final class ReliquaryClientConfig {
 	static final String VERDICT_MULTIPLIER_PATH = "effects.sacred_verdict_speed_multiplier";
 	public static final ForgeConfigSpec SPEC;
 	private static final ForgeConfigSpec.DoubleValue VERDICT_SPEED;
+	private static final ForgeConfigSpec.BooleanValue VERDICT_FULL_FLASH;
 	private static final ForgeConfigSpec.DoubleValue HEX_SEAL_SPEED;
 
 	static {
@@ -19,6 +20,8 @@ public final class ReliquaryClientConfig {
 		builder.push("effects");
 		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
 				.defineInRange("sacred_verdict_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
+		VERDICT_FULL_FLASH = builder.comment("神圣裁决满亮度爆闪。开启后，近处和爆炸范围内也会出现强烈白闪。仅影响本机画面。")
+				.define("sacred_verdict_full_flash", false);
 		HEX_SEAL_SPEED = builder.comment("厄咒之印爆发和余光的动画速度。1.0 倍为默认节奏，仅影响本机画面。")
 				.defineInRange("hex_seal_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
 		builder.pop();
@@ -34,6 +37,15 @@ public final class ReliquaryClientConfig {
 
 	public static void setVerdictSpeed(double speed) {
 		VERDICT_SPEED.set(speed);
+		SPEC.save();
+	}
+
+	public static boolean verdictFullFlash() {
+		return SPEC.isLoaded() && VERDICT_FULL_FLASH.get();
+	}
+
+	public static void setVerdictFullFlash(boolean enabled) {
+		VERDICT_FULL_FLASH.set(enabled);
 		SPEC.save();
 	}
 

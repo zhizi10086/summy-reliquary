@@ -1270,5 +1270,7 @@
   "config.summy_reliquary.option.demon_pact.absorption_per_black_heart.description": "每消耗一颗黑心能抵挡的伤害（点）。",
   "config.summy_reliquary.option.demon_pact.black_shatter_invulnerable_seconds.description": "黑心耗尽后保持无敌的时间（秒）。",
   "commands.summy_reliquary.verdict_speed": "神圣裁决动画速度：%s 倍。仅影响本机，下一次施放生效。",
+  "commands.summy_reliquary.verdict_full_flash.enabled": "神圣裁决满亮度爆闪已开启。近处也会出现强烈白闪。",
+  "commands.summy_reliquary.verdict_full_flash.disabled": "神圣裁决满亮度爆闪已关闭。近处爆闪已恢复降亮。",
   "commands.summy_reliquary.hex_speed": "厄咒之印动画速度：%s 倍。仅影响本机，下一次施放生效。"
 }
