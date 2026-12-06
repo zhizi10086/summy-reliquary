@@ -112,6 +112,7 @@ public final class SummyReliquaryClient {
 		public static void onRegisterShaders(RegisterShadersEvent event) throws java.io.IOException {
 			SacredVerdictBlastRenderer.registerShader(event);
 			HexSealCastRenderer.registerShaders(event);
+			RevelationBeamRenderer.registerShader(event);
 		}
 
 		@SubscribeEvent

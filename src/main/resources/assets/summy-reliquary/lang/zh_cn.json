@@ -1227,7 +1227,7 @@
   "gui.summy_reliquary.config.reset_all_title": "恢复全部默认设置？",
   "config.summy_reliquary.group.effects": "本机特效",
   "config.summy_reliquary.option.effects.sacred_verdict_full_flash": "神圣裁决 · 满亮度爆闪",
-  "config.summy_reliquary.option.effects.sacred_verdict_full_flash.description": "开启后，近处和爆炸范围内也会出现强烈白闪。",
+  "config.summy_reliquary.option.effects.sacred_verdict_full_flash.description": "开启后，近处和爆炸范围内也会出现强烈白闪。\n警告：近距离白闪可能引起不适。",
   "config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier": "神圣裁决 · 动画倍速",
   "config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier.description": "调整爆炸动画速度。1.0 倍为默认节奏。",
   "config.summy_reliquary.option.effects.hex_seal_speed_multiplier": "厄咒之印 · 动画倍速",
