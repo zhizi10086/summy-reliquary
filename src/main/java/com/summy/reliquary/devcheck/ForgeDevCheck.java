@@ -6301,10 +6301,10 @@ public final class ForgeDevCheck {
 			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
-					&& "21".equals(protocol);
+					&& "25".equals(protocol);
 			if (!config) {
 				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
-								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 21）",
+								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 25）",
 						verdictDefault, debtThresholdDefault, covenantEnabled,
 						covenantChance, covenantPity, protocol));
 			}
@@ -16134,12 +16134,10 @@ public final class ForgeDevCheck {
 		boolean teleported = distanceToAnchor <= 2.0D;
 		int animations = com.summy.reliquary.item.GenesisItem.activationCount();
 		int sounds = com.summy.reliquary.item.GenesisItem.soundCount();
-		// 法袍与刺刀分开同步隐身表现，使协议升到 21。
-		boolean protocol21 = "21".equals(com.summy.reliquary.net.ReliquaryNetworking.protocolVersion());
 
 		log(String.format("创世纪表现（1.7.2）：用掉=%s（应 true）、使用前离重生点 %.1f 格 → 使用后 %.1f 格"
-				+ "（应 ≤2 = 已送回重生点）=%s（应 true）、图腾动画计数=%d（应 >0）、音效计数=%d（应 >0）、协议=21=%s（应 true）",
-				used, movedAway, distanceToAnchor, teleported, animations, sounds, protocol21));
+				+ "（应 ≤2 = 已送回重生点）=%s（应 true）、图腾动画计数=%d（应 >0）、音效计数=%d（应 >0）",
+				used, movedAway, distanceToAnchor, teleported, animations, sounds));
 		player.getInventory().clearContent();
 		resetDemonPactState(player);
 		clearRobeAndSeal(player);
