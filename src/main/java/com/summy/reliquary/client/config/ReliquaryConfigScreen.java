@@ -37,7 +37,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	private static final int ROW_GAP = 1;
 	private static final int BUTTON_HEIGHT = 21;
 	private static final List<String> ROOTS = List.of("general", "combat_rules", "sins_and_virtues",
-			"angel_path", "demon_path", "covenants_and_weapons");
+			"angel_path", "demon_path", "covenants_and_weapons", "effects");
 	private static final List<String> HUD_LAYOUTS = List.of("auto", "vanilla", "single_row", "classic_row");
 	private static final Palette NEUTRAL = new Palette(0xFFB9C8D7, 0xFF1D242D, 0xFF2B3541, 0xFF303E4E, 0xFF687C92);
 	private static final Palette ANGEL = new Palette(0xFFE1C488, 0xFF25231F, 0xFF352E23, 0xFF463825, 0xFF9B8052);
@@ -298,7 +298,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		} else {
 			EditBox field = new EditBox(font, controlX + 1, 0, controlWidth - 1, BUTTON_HEIGHT, entryTitle(entry));
 			field.setMaxLength(40);
-			field.setEditable(editable() && !saving);
+			field.setEditable(editable(entry) && !saving);
 			Draft pending = drafts.get(entry);
 			field.setValue(pending != null && pending.text() != null ? pending.text() : String.valueOf(current));
 			field.setResponder(value -> {
@@ -311,7 +311,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		}
 		if (control instanceof ThemedButton button) button.narrationContext = entryTitle(entry);
 		control.setTooltip(Tooltip.create(entryDetails(entry)));
-		place(editors, control, editY, editable());
+		place(editors, control, editY, editable(entry));
 
 		ThemedButton reset = button(resetX, 0, resetWidth, tr("at_default"), Kind.QUIET, b -> {
 			stage(entry, new Draft(null, entry.spec().getDefault()));
@@ -319,7 +319,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		});
 		reset.narrationContext = entryTitle(entry);
 		reset.setTooltip(Tooltip.create(tr("default_value", formattedValue(entry, entry.spec().getDefault()))));
-		place(editors, reset, editY, editable());
+		place(editors, reset, editY, editable(entry));
 
 		rows.add(new Row(entry, control, reset, y, rowHeight, x, bodyWidth, inner + titleWidth,
 				stacked ? editY : y + rowHeight));
@@ -419,21 +419,23 @@ public final class ReliquaryConfigScreen extends Screen {
 		updateButtons();
 	}
 
-	private boolean editable() {
-		return ReliquaryConfigEntries.loaded() && (minecraft.getConnection() == null
-				|| minecraft.getSingleplayerServer() != null);
+	private boolean remoteConnection() {
+		return minecraft.getConnection() != null && minecraft.getSingleplayerServer() == null;
+	}
+
+	private boolean editable(Entry entry) {
+		return entry.owner().isLoaded() && (entry.localOnly() || !remoteConnection());
 	}
 
 	private void updateButtons() {
 		if (apply == null || discard == null || resetAll == null) return;
-		boolean canEdit = editable() && !saving;
 		boolean valid = drafts.values().stream().noneMatch(draft -> draft.value() == null);
-		apply.active = canEdit && !drafts.isEmpty() && valid;
+		apply.active = !saving && !drafts.isEmpty() && valid && drafts.keySet().stream().allMatch(this::editable);
 		discard.active = !saving && !drafts.isEmpty();
-		resetAll.active = canEdit && entries.stream().anyMatch(this::canReset);
+		resetAll.active = !saving && entries.stream().anyMatch(entry -> editable(entry) && canReset(entry));
 		for (Row row : rows) {
 			boolean changed = canReset(row.entry());
-			row.reset().active = canEdit && changed;
+			row.reset().active = !saving && editable(row.entry()) && changed;
 			row.reset().setMessage(tr(changed ? "reset" : "at_default"));
 			row.reset().kind = changed ? Kind.SELECTED : Kind.QUIET;
 			if (!row.reset().active && getFocused() == row.reset()) setFocused(null);
@@ -449,12 +451,12 @@ public final class ReliquaryConfigScreen extends Screen {
 	private void confirmResetAll() {
 		if (!resetAll.active) return;
 		minecraft.setScreen(new ConfirmScreen(confirmed -> {
-			if (confirmed && editable() && !saving) {
+			if (confirmed && !saving) {
 				// 重新生成默认值草稿，直接丢弃旧草稿中的改动和无效输入。
 				drafts.clear();
 				for (Entry entry : entries) {
 					Object defaultValue = entry.spec().getDefault();
-					if (!Objects.equals(defaultValue, entry.currentValue())) {
+					if (editable(entry) && !Objects.equals(defaultValue, entry.currentValue())) {
 						drafts.put(entry, new Draft(null, defaultValue));
 					}
 				}
@@ -462,7 +464,8 @@ public final class ReliquaryConfigScreen extends Screen {
 				notice = drafts.isEmpty() ? tr("all_defaults") : null;
 			}
 			minecraft.setScreen(this);
-		}, tr("reset_all_title"), tr("reset_all_message"), tr("reset_all_confirm"), tr("cancel")));
+		}, tr("reset_all_title"), tr(remoteConnection() ? "reset_all_message_remote" : "reset_all_message"),
+				tr("reset_all_confirm"), tr("cancel")));
 	}
 
 	private void applyChanges() {
@@ -490,10 +493,10 @@ public final class ReliquaryConfigScreen extends Screen {
 				if (game.screen == this) rebuildWidgets();
 			});
 		};
-		// 单人世界运行中由集成服务端写入，下一次游戏结算就能读取新值。
+		// 单人世界的玩法配置由集成服务端写入，纯特效设置留在客户端保存。
 		var server = game.getSingleplayerServer();
-		if (server == null) save.run();
-		else server.execute(save);
+		if (server != null && updates.keySet().stream().anyMatch(entry -> !entry.localOnly())) server.execute(save);
+		else save.run();
 	}
 
 	@Override
@@ -683,8 +686,6 @@ public final class ReliquaryConfigScreen extends Screen {
 		long invalidCount = drafts.values().stream().filter(draft -> draft.value() == null).count();
 		Component status;
 		if (saving) status = tr("saving");
-		else if (!ReliquaryConfigEntries.loaded()) status = tr("unavailable");
-		else if (!editable()) status = tr("remote");
 		else if (invalidCount > 0) {
 			status = tr("invalid_count", invalidCount);
 			// 在底栏显示正在编辑的字段范围，避免输入途中改变行高。
@@ -693,7 +694,10 @@ public final class ReliquaryConfigScreen extends Screen {
 			}
 		}
 		else if (!drafts.isEmpty()) status = tr("pending_count", drafts.size());
-		else status = notice == null ? tr("local") : notice;
+		else if (notice != null) status = notice;
+		else if (remoteConnection()) status = tr("remote");
+		else if (entries.stream().noneMatch(this::editable)) status = tr("unavailable");
+		else status = tr("local");
 		int y = bodyBottom + 6;
 		for (FormattedCharSequence line : font.split(status, right - left - 4)) {
 			graphics.drawString(font, line, left + 2, y, invalidCount > 0 || saveFailed ? ERROR : MUTED, false);
@@ -791,6 +795,7 @@ public final class ReliquaryConfigScreen extends Screen {
 			case "sins_and_virtues" -> SummyReliquary.DUALITY_STAT.get();
 			case "angel_path" -> SummyReliquary.THE_HALO.get();
 			case "demon_path" -> SummyReliquary.DEVIL_CROWN.get();
+			case "effects" -> SummyReliquary.SACRED_VERDICT.get();
 			default -> SummyReliquary.HOLY_SPEAR.get();
 		});
 	}

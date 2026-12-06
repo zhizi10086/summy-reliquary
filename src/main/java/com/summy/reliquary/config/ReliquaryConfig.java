@@ -1781,7 +1781,7 @@ public final class ReliquaryConfig {
 				.defineInRange("transfer_percent", 50.0D, 0.0D, 1000.0D);
 		HEX_SEAL_TRANSFER_RADIUS = builder.comment("以受击目标为中心的伤害转移半径（格）")
 				.translation("config.summy_reliquary.option.hex_seal.transfer_radius")
-				.defineInRange("transfer_radius", 12.0D, 0.0D, 128.0D);
+				.defineInRange("transfer_radius", 16.0D, 0.0D, 128.0D);
 		HEX_SEAL_PLAYERS_RECEIVE_TRANSFER_DAMAGE = builder.comment("受诅咒的玩家是否承受转移伤害")
 				.translation("config.summy_reliquary.option.hex_seal.players_receive_transfer_damage")
 				.define("players_receive_transfer_damage", false);
@@ -1790,7 +1790,7 @@ public final class ReliquaryConfig {
 				.defineInRange("cast_angle_degrees", 90.0D, 1.0D, 360.0D);
 		HEX_SEAL_CAST_RANGE = builder.comment("主动诅咒的距离（格）")
 				.translation("config.summy_reliquary.option.hex_seal.cast_range")
-				.defineInRange("cast_range", 12.0D, 1.0D, 128.0D);
+				.defineInRange("cast_range", 18.0D, 1.0D, 128.0D);
 		HEX_SEAL_CAST_SECONDS = builder.comment("主动技能施加的诅咒持续时间（秒）")
 				.translation("config.summy_reliquary.option.hex_seal.cast_seconds")
 				.defineInRange("cast_seconds", 30, 1, 600);
@@ -2212,7 +2212,7 @@ public final class ReliquaryConfig {
 	}
 
 	public static double hexSealCastRange() {
-		return doubleOr(HEX_SEAL_CAST_RANGE, 12.0D);
+		return doubleOr(HEX_SEAL_CAST_RANGE, 18.0D);
 	}
 
 	public static int hexSealCastTicks() {
@@ -2228,7 +2228,7 @@ public final class ReliquaryConfig {
 	}
 
 	public static double hexSealTransferRadius() {
-		return doubleOr(HEX_SEAL_TRANSFER_RADIUS, 12.0D);
+		return doubleOr(HEX_SEAL_TRANSFER_RADIUS, 16.0D);
 	}
 
 	public static boolean hexSealPlayersReceiveTransferDamage() {
