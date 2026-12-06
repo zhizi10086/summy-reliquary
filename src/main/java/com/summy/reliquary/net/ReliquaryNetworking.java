@@ -30,7 +30,7 @@ public final class ReliquaryNetworking {
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
 	// 23：新增神圣裁决爆炸视觉消息。
-	private static final String VERSION = "23";
+	private static final String VERSION = "24";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),
@@ -144,6 +144,11 @@ public final class ReliquaryNetworking {
 				.decoder(SacredVerdictBlastMessage::new)
 				.consumerMainThread(SacredVerdictBlastMessage::handle)
 				.add();
+		CHANNEL.messageBuilder(HexSealCastMessage.class, 14, NetworkDirection.PLAY_TO_CLIENT)
+				.encoder(HexSealCastMessage::encode)
+				.decoder(HexSealCastMessage::new)
+				.consumerMainThread(HexSealCastMessage::handle)
+				.add();
 	}
 
 	/** 客户端调用：请求切换邦邦女仆状态 */
@@ -253,6 +258,12 @@ public final class ReliquaryNetworking {
 	}
 
 	public static void sendVerdictBlast(net.minecraft.server.level.ServerPlayer player, SacredVerdictBlastMessage message) {
+		if (player.connection != null) {
+			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
+		}
+	}
+
+	public static void sendHexSealCast(net.minecraft.server.level.ServerPlayer player, HexSealCastMessage message) {
 		if (player.connection != null) {
 			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
 		}

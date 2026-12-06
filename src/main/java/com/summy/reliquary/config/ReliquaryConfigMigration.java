@@ -53,6 +53,38 @@ public final class ReliquaryConfigMigration {
 		}
 	}
 
+	/** 在加载器校正前，把旧裁决速度换算为相对新基准的倍率。 */
+	public static void migrateClientSpeed(Path file) {
+		if (Files.notExists(file)) {
+			return;
+		}
+		try {
+			CommentedConfig config;
+			try (BufferedReader reader = Files.newBufferedReader(file)) {
+				config = new TomlParser().parse(reader);
+			}
+			Object previous = config.getRaw(ReliquaryClientConfig.VERDICT_SPEED_PATH);
+			if (previous == null) {
+				return;
+			}
+			if (!config.contains(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH) && previous instanceof Number number) {
+				double oldSpeed = number.doubleValue();
+				// 旧出厂值切换到新默认。测试端的 0.6 倍换算为 1.0 倍。
+				double multiplier = oldSpeed == 0.75 ? 1.0 : oldSpeed / ReliquaryClientConfig.ACCEPTED_SPEED;
+				if (Double.isFinite(multiplier)) {
+					config.set(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH,
+							Math.max(ReliquaryClientConfig.MIN_SPEED, Math.min(ReliquaryClientConfig.MAX_SPEED, multiplier)));
+				}
+			}
+			config.remove(ReliquaryClientConfig.VERDICT_SPEED_PATH);
+			Path backup = backUp(file);
+			writeConfig(file, config);
+			LOGGER.info("SR 客户端特效倍率已迁移，原文件备份至 {}", backup);
+		} catch (ParsingException | IOException exception) {
+			LOGGER.warn("SR 客户端特效倍率迁移失败：{}", file, exception);
+		}
+	}
+
 	private static int moveLegacyValues(CommentedConfig config) throws IOException {
 		InputStream paths = ReliquaryConfigMigration.class.getResourceAsStream(PATHS);
 		if (paths == null) {

@@ -1,0 +1,59 @@
+{
+  "vertex": "summy-reliquary:hex_seal_cast",
+  "fragment": "summy-reliquary:hex_seal_cast",
+  "attributes": [
+    "Position",
+    "UV0",
+    "Color"
+  ],
+  "samplers": [
+    {
+      "name": "SceneDepth"
+    },
+    {
+      "name": "SceneColor"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "Pass",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Size",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "Tint",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Distortion",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Time",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    }
+  ]
+}

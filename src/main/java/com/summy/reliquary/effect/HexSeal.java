@@ -3,7 +3,10 @@ package com.summy.reliquary.effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.util.CurioHelper;
-import net.minecraft.core.particles.ParticleTypes;
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
+import com.summy.reliquary.net.HexSealCastMessage;
+import com.summy.reliquary.net.HexSealCastMessage.Phase;
+import com.summy.reliquary.net.ReliquaryNetworking;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -19,19 +22,20 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 厄咒之印：所有诅咒共用标记池。每个接收者在同一刻只承受范围内最高的一笔转移。
  */
 public final class HexSeal {
-	private static final double[] CAST_RING_FRACTIONS = {0.35D, 0.7D, 1.0D};
-	private static final int[] CAST_RING_PARTICLES = {12, 20, 32};
-	private static final int CAST_RAY_COUNT = 8;
-	private static final int CAST_RAY_SAMPLES = 7;
+	// 预览的 5 个动画刻按通过的 0.6 倍节奏换算为 8 个游戏刻。
+	public static final int CAST_WINDUP_TICKS = 8;
+	private static final Map<UUID, PendingCast> CASTS = new HashMap<>();
 	private static final ResourceKey<DamageType> TRANSFER_TYPE =
 			ResourceKey.create(Registries.DAMAGE_TYPE, SummyReliquary.id("hex_transfer"));
 	private static final Map<UUID, Long> MARKS = new HashMap<>();
@@ -90,58 +94,61 @@ public final class HexSeal {
 		}
 	}
 
-	/** R：前方扇形内所有敌人施加 30 秒诅咒。 */
+	/** R 键开始前摇，爆发时取当前眼位与朝向。 */
 	public static boolean activate(ServerPlayer player) {
-		if (!wears(player)) {
+		if (!player.isAlive() || HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)
+				|| CASTS.containsKey(player.getUUID())) {
 			return false;
 		}
-		Vec3 look = player.getLookAngle().normalize();
-		double range = ReliquaryConfig.hexSealCastRange();
-		double halfAngle = Math.toRadians(
-				Math.max(1.0D, Math.min(360.0D, ReliquaryConfig.hexSealCastAngleDegrees())) / 2.0D);
-		double cosine = Math.cos(halfAngle);
-		List<LivingEntity> targets = player.serverLevel().getEntitiesOfClass(LivingEntity.class,
-				player.getBoundingBox().inflate(range),
-				entity -> Godhead.isAuraTarget(player, entity) && entity.distanceTo(player) <= range
-						&& normalizedOffset(player, entity).dot(look) >= cosine);
-		for (LivingEntity target : targets) {
-			applyMark(target, ReliquaryConfig.hexSealCastTicks());
-		}
-		drawCastCone(player, look, halfAngle, range);
+		ServerLevel level = player.serverLevel();
+		var cast = new PendingCast(player, level, level.getGameTime(),
+				Math.toRadians(ReliquaryConfig.hexSealCastAngleDegrees() / 2.0D), ReliquaryConfig.hexSealCastRange());
+		CASTS.put(player.getUUID(), cast);
+		broadcastCast(cast, Phase.WINDUP, Set.of());
 		return true;
 	}
 
-	private static void drawCastCone(ServerPlayer player, Vec3 look, double halfAngle, double range) {
-		Vec3 fallback = new Vec3(player.getDirection().getStepX(), 0.0D,
-				player.getDirection().getStepZ());
-		Vec3[] basis = castBasis(look, fallback);
-		Vec3 forward = basis[0];
-		Vec3 right = basis[1];
-		Vec3 up = basis[2];
-		Vec3 origin = player.getEyePosition();
-		ServerLevel level = player.serverLevel();
-
-		for (int ring = 0; ring < CAST_RING_FRACTIONS.length; ring++) {
-			int count = CAST_RING_PARTICLES[ring];
-			double distance = range * CAST_RING_FRACTIONS[ring];
-			for (int index = 0; index < count; index++) {
-				double phi = Math.PI * 2.0D * index / count;
-				Vec3 point = coneBoundaryPointForTest(origin, forward, right, up,
-						halfAngle, distance, phi);
-				level.sendParticles(ring == CAST_RING_FRACTIONS.length - 1
-								? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL,
-						point.x, point.y, point.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+	private static void tickCasts(MinecraftServer server) {
+		var iterator = CASTS.values().iterator();
+		while (iterator.hasNext()) {
+			PendingCast cast = iterator.next();
+			ServerPlayer player = cast.player();
+			if (server.getPlayerList().getPlayer(player.getUUID()) != player || player.level() != cast.level()
+					|| !player.isAlive() || HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)) {
+				iterator.remove();
+				broadcastCast(cast, Phase.CANCEL, Set.of());
+				continue;
 			}
+			if (cast.level().getGameTime() - cast.start() < CAST_WINDUP_TICKS) {
+				continue;
+			}
+			iterator.remove();
+			Vec3 look = player.getLookAngle().normalize();
+			double cosine = Math.cos(cast.halfAngle());
+			List<LivingEntity> targets = cast.level().getEntitiesOfClass(LivingEntity.class,
+					player.getBoundingBox().inflate(cast.range()),
+					target -> Godhead.isAuraTarget(player, target) && target.distanceTo(player) <= cast.range()
+							&& normalizedOffset(player, target).dot(look) >= cosine);
+			Set<UUID> hits = new HashSet<>();
+			for (LivingEntity target : targets) {
+				applyMark(target, ReliquaryConfig.hexSealCastTicks());
+				if (target instanceof ServerPlayer victim) {
+					hits.add(victim.getUUID());
+				}
+			}
+			broadcastCast(cast, Phase.BURST, hits);
 		}
+	}
 
-		for (int ray = 0; ray < CAST_RAY_COUNT; ray++) {
-			double phi = Math.PI * 2.0D * ray / CAST_RAY_COUNT;
-			Vec3 direction = coneDirection(forward, right, up, halfAngle, phi);
-			for (int sample = 1; sample <= CAST_RAY_SAMPLES; sample++) {
-				double distance = 1.0D + (range - 1.0D) * sample / CAST_RAY_SAMPLES;
-				Vec3 point = origin.add(direction.scale(distance));
-				level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-						point.x, point.y, point.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+	private static void broadcastCast(PendingCast cast, Phase phase, Set<UUID> hits) {
+		ServerPlayer player = cast.player();
+		Vec3 origin = player.getEyePosition();
+		Vec3 axis = player.getLookAngle().normalize();
+		double visible = cast.range() + 64.0D;
+		for (ServerPlayer observer : cast.level().players()) {
+			if (phase == Phase.CANCEL || observer == player || observer.distanceToSqr(origin) <= visible * visible) {
+				ReliquaryNetworking.sendHexSealCast(observer, new HexSealCastMessage(player.getId(), cast.start(),
+						phase, origin, axis, (float) cast.halfAngle(), (float) cast.range(), hits.contains(observer.getUUID())));
 			}
 		}
 	}
@@ -184,6 +191,7 @@ public final class HexSeal {
 
 	/** 服务端 tick 末尾复用同一受击位置的查询，给每个接收者选出可达的最高一笔。 */
 	public static void tickServer(MinecraftServer server) {
+		tickCasts(server);
 		synchronizeMarkers(server);
 		if (TRANSFERS.isEmpty()) {
 			return;
@@ -277,6 +285,7 @@ public final class HexSeal {
 	}
 
 	public static void clear() {
+		CASTS.clear();
 		MARKS.clear();
 		TRANSFERS.clear();
 		nextTransferOrder = 0;
@@ -330,6 +339,9 @@ public final class HexSeal {
 
 	private static boolean isHexTransfer(DamageSource source) {
 		return source != null && source.is(TRANSFER_TYPE);
+	}
+
+	private record PendingCast(ServerPlayer player, ServerLevel level, long start, double halfAngle, double range) {
 	}
 
 	private record TransferOrigin(ServerLevel level, UUID target, Vec3 center) {

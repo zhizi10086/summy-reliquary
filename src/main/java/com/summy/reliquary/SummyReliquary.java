@@ -517,6 +517,9 @@ public class SummyReliquary {
 		ReliquaryNetworking.register();
 
 		ReliquaryConfigMigration.migrate(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
+		if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) {
+			ReliquaryConfigMigration.migrateClientSpeed(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-client.toml"));
+		}
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
 		ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ReliquaryClientConfig.SPEC);
 		modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent event) ->

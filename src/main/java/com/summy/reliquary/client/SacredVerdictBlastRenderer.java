@@ -81,7 +81,7 @@ public final class SacredVerdictBlastRenderer {
 			showSpeed(selected);
 			return 1;
 		}));
-		event.getDispatcher().register(Commands.literal("summyreliquary").then(speed));
+		event.getDispatcher().register(Commands.literal("summyreliquary").then(speed).then(HexSealCastRenderer.speedCommand()));
 	}
 
 	private static void showSpeed(double speed) {
@@ -328,7 +328,7 @@ public final class SacredVerdictBlastRenderer {
 
 	private record Blast(Vec3 center, float radius, long start, double speed, int seed, List<Spark> sparks) {
 		float age(double now) {
-			return (float) (Math.max(0, now - start) * speed / REFERENCE_SPEED);
+			return (float) (Math.max(0, now - start) * speed * ReliquaryClientConfig.ACCEPTED_SPEED / REFERENCE_SPEED);
 		}
 	}
 
