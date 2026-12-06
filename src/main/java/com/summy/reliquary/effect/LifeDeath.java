@@ -170,7 +170,7 @@ public final class LifeDeath {
 	 */
 	public static boolean tryNullify(ServerPlayer player, DamageSource source) {
 		if (HardcoreRevivalCompat.bypassesReliquary(player, source) || EXPIRING.contains(player.getUUID())
-				|| !wears(player) || PlayerFlags.isDeathForm(player)
+				|| !wears(player) || hasUnsettledForm(player) || PlayerFlags.lifeDeathCooldownPending(player)
 				|| PlayerFlags.lifeDeathCooldownUntil(player) > player.serverLevel().getGameTime()) {
 			return false;
 		}
@@ -183,11 +183,14 @@ public final class LifeDeath {
 		if (HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)) {
 			return false;
 		}
-		if (PlayerFlags.isDeathForm(player)) {
+		if (hasUnsettledForm(player)) {
 			player.displayClientMessage(
 					net.minecraft.network.chat.Component.translatable(
 							"item.summy-reliquary.life_death.fail.death_form"),
 					true);
+			return false;
+		}
+		if (PlayerFlags.lifeDeathCooldownPending(player)) {
 			return false;
 		}
 		if (PlayerFlags.lifeDeathCooldownUntil(player) > player.serverLevel().getGameTime()) {
@@ -202,12 +205,28 @@ public final class LifeDeath {
 		return true;
 	}
 
+	private static boolean hasUnsettledForm(ServerPlayer player) {
+		return PlayerFlags.deathFormStartedAt(player) > 0L && PlayerFlags.deathFormDuration(player) > 0;
+	}
+
+	/** 同步免死与延迟回血共用：确认活人后只消费一次待处理冷却。 */
+	private static void finishPendingCooldown(ServerPlayer player, long now) {
+		if (!PlayerFlags.lifeDeathCooldownPending(player) || EXPIRING.contains(player.getUUID())
+				|| player.isDeadOrDying() || !player.isAlive() || HardcoreRevivalCompat.isKnockedOut(player)) {
+			return;
+		}
+		PlayerFlags.setLifeDeathCooldownPending(player, false);
+		PlayerFlags.setLifeDeathCooldownUntil(player, now + ReliquaryConfig.lifeDeathCooldownTicks());
+		RevelationTracker.sync(player);
+	}
+
 	public static void tickPlayer(ServerPlayer player) {
 		long startedAt = PlayerFlags.deathFormStartedAt(player);
 		int duration = PlayerFlags.deathFormDuration(player);
 		long now = player.serverLevel().getGameTime();
 		RECENT_KILLS.removeIf(stamp -> stamp.tick() < now - 20L);
 		if (startedAt <= 0L || duration <= 0) {
+			finishPendingCooldown(player, now);
 			// 状态已经清掉，但物品上可能残留上一帧的显示缓存。
 			updateEquippedDisplay(player, false);
 			updateHud(player, now);
@@ -220,6 +239,10 @@ public final class LifeDeath {
 			if (now % 20L == 0L) {
 				RevelationTracker.sync(player);
 			}
+			return;
+		}
+		// 换维保护会在 hurt 事件之前拒绝处决，等客户端确认位置后再结算。
+		if (player.isChangingDimension()) {
 			return;
 		}
 		if (PlayerFlags.deathFormKillWeight(player)
@@ -245,12 +268,7 @@ public final class LifeDeath {
 			EXPIRING.remove(player.getUUID());
 		}
 		// 被神性 / 亚巴顿 / 灵台免死等其它机制救下时，视为这次死形态已消耗。
-		if (!player.isDeadOrDying() && player.isAlive() && !HardcoreRevivalCompat.isKnockedOut(player)) {
-			PlayerFlags.setLifeDeathCooldownPending(player, false);
-			PlayerFlags.setLifeDeathCooldownUntil(player,
-					now + ReliquaryConfig.lifeDeathCooldownTicks());
-			RevelationTracker.sync(player);
-		}
+		finishPendingCooldown(player, now);
 		updateHud(player, now);
 	}
 
@@ -375,12 +393,7 @@ public final class LifeDeath {
 			} finally {
 				EXPIRING.remove(player.getUUID());
 			}
-			if (!player.isDeadOrDying() && player.isAlive() && !HardcoreRevivalCompat.isKnockedOut(player)) {
-				PlayerFlags.setLifeDeathCooldownPending(player, false);
-				PlayerFlags.setLifeDeathCooldownUntil(player,
-						now + ReliquaryConfig.lifeDeathCooldownTicks());
-				RevelationTracker.sync(player);
-			}
+			finishPendingCooldown(player, now);
 			return;
 		}
 		updateEquippedDisplay(player, false);
@@ -392,7 +405,7 @@ public final class LifeDeath {
 	/**
 	 * 登录 / 换维度 / 状态恢复时校准物品显示缓存。
 	 *
-	 * <p>过期或不再佩戴时清掉玩家死形态状态；仍在死形态则把标记补回物品栈。
+	 * <p>过期但尚未结算的形态交给服务端 tick；仍在死形态时补齐物品显示。
 	 */
 	public static void syncDisplayState(ServerPlayer player) {
 		clearLegacyReturnState(player);
@@ -402,7 +415,10 @@ public final class LifeDeath {
 			return;
 		}
 		if (PlayerFlags.lifeDeathCooldownPending(player)) {
-			onRespawn(player);
+			long now = player.serverLevel().getGameTime();
+			finishPendingCooldown(player, now);
+			updateEquippedDisplay(player, false);
+			updateHud(player, now);
 			return;
 		}
 		if (!wears(player)) {
@@ -412,7 +428,7 @@ public final class LifeDeath {
 			return;
 		}
 		boolean active = PlayerFlags.isDeathForm(player);
-		if (!active && (PlayerFlags.deathFormStartedAt(player) > 0L
+		if (!hasUnsettledForm(player) && (PlayerFlags.deathFormStartedAt(player) > 0L
 				|| PlayerFlags.deathFormDuration(player) > 0)) {
 			PlayerFlags.setDeathForm(player, 0L, 0);
 		}

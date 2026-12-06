@@ -9,9 +9,9 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** 活动光束的姿态快照。剩余时间为零时撤掉对应光束。 */
+/** 蓄力或发射的姿态快照。剩余时间为零时撤掉对应特效。 */
 public record RevelationBeamMessage(long id, Vec3 origin, Vec3 direction, float length, float radius,
-		int remainingTicks, int kind) implements CustomPacketPayload {
+		int remainingTicks, int kind, int caster, int chargeTicks, int ageTicks) implements CustomPacketPayload {
 
 	public static final Type<RevelationBeamMessage> TYPE = new Type<>(SummyReliquary.id("revelation_beam"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, RevelationBeamMessage> CODEC =
@@ -20,7 +20,8 @@ public record RevelationBeamMessage(long id, Vec3 origin, Vec3 direction, float 
 	public RevelationBeamMessage(FriendlyByteBuf buffer) {
 		this(buffer.readVarLong(), new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()),
 				new Vec3(buffer.readFloat(), buffer.readFloat(), buffer.readFloat()), buffer.readFloat(),
-				buffer.readFloat(), buffer.readVarInt(), buffer.readVarInt());
+				buffer.readFloat(), buffer.readVarInt(), buffer.readVarInt(),
+				buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt());
 	}
 
 	public void encode(FriendlyByteBuf buffer) {
@@ -35,10 +36,13 @@ public record RevelationBeamMessage(long id, Vec3 origin, Vec3 direction, float 
 		buffer.writeFloat(radius);
 		buffer.writeVarInt(remainingTicks);
 		buffer.writeVarInt(kind);
+		buffer.writeVarInt(caster);
+		buffer.writeVarInt(chargeTicks);
+		buffer.writeVarInt(ageTicks);
 	}
 
 	public RevelationBeamMessage stopped() {
-		return new RevelationBeamMessage(id, origin, direction, length, radius, 0, kind);
+		return new RevelationBeamMessage(id, origin, direction, length, radius, 0, kind, caster, chargeTicks, ageTicks);
 	}
 
 	public void handle(IPayloadContext context) {

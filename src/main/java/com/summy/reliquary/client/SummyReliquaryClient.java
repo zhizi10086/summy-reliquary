@@ -413,7 +413,7 @@ public final class SummyReliquaryClient {
 			return isDown && !wasDown && !alreadyHandled && canUse;
 		}
 
-		/** 蓄力状态变化时通知服务端（用于附近可见的蓄力粒子） */
+		/** 蓄力状态变化时通知服务端（用于同步附近可见的蓄力特效） */
 		private static void reportCharge(boolean charging) {
 			if (chargeReported == charging) {
 				return;
