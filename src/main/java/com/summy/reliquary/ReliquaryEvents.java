@@ -577,6 +577,7 @@ public final class ReliquaryEvents {
 	@SubscribeEvent
 	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
+			com.summy.reliquary.effect.SacredVerdict.cancelCast(player);
 			// 1.5.8 诊断：离场瞬间的栏位快照 —— 配合登录 / 保存三条日志，用来定位"重登丢饰品"
 			logSlotSnapshot(player, "离场");
 			MaidModeManager.forget(player);
@@ -722,6 +723,7 @@ public final class ReliquaryEvents {
 	@SubscribeEvent
 	public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
+			com.summy.reliquary.effect.SacredVerdict.cancelCast(player);
 			com.summy.reliquary.effect.ShadowDash.endForDimensionChange(player);
 			DemonShadow.refresh(player);
 			com.summy.reliquary.effect.LifeDeath.syncDisplayState(player);

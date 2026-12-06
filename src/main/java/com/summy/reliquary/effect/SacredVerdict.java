@@ -1,9 +1,11 @@
 package com.summy.reliquary.effect;
 
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.ReliquaryNetworking;
 import com.summy.reliquary.net.SacredVerdictBlastMessage;
+import com.summy.reliquary.net.SacredVerdictBlastMessage.Phase;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -58,6 +60,7 @@ public final class SacredVerdict {
 	private static final Map<UUID, Mark> MARKS = new HashMap<>();
 	private static final List<Candidate> CANDIDATES = new ArrayList<>();
 	private static final List<Confirmed> CONFIRMED = new ArrayList<>();
+	private static final Map<UUID, PendingCast> CASTS = new LinkedHashMap<>();
 	private static final Map<UUID, Long> LAST_CAST_TICK = new HashMap<>();
 	private static final Map<UUID, Long> LAST_CAST_TRACE = new HashMap<>();
 	private static final Map<HitKey, Long> LAST_BONUS_TICK = new HashMap<>();
@@ -146,6 +149,7 @@ public final class SacredVerdict {
 
 	/** Server tick END：结算已确认的附伤与新标记，并清理过期候选。 */
 	public static void tickServer(MinecraftServer server) {
+		tickCasts(server);
 		long serverNow = server.overworld().getGameTime();
 		MARKS.entrySet().removeIf(entry -> entry.getValue().until() <= serverNow);
 		synchronizeMarkers(server);
@@ -257,9 +261,9 @@ public final class SacredVerdict {
 		projectile.getPersistentData().putBoolean(PROJECTILE_ELIGIBLE_TAG, ready);
 	}
 
-	/** R：命中方块或实体后释放半径爆炸，并给范围内敌人施加裁决。 */
+	/** R：锁定爆点并开始前摇，爆发时再按爆点范围选敌。 */
 	public static boolean activate(ServerPlayer player) {
-		if (!wears(player)) {
+		if (!player.isAlive() || HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)) {
 			return false;
 		}
 		if (isApplyingDamage()) {
@@ -294,16 +298,37 @@ public final class SacredVerdict {
 		long castTrace = NEXT_CAST_TRACE_ID.incrementAndGet();
 		LAST_CAST_TRACE.put(player.getUUID(), castTrace);
 		String castType = castDamageType(ReliquaryConfig.exactDamageGetsMultiplier());
-		List<LivingEntity> targets = new ArrayList<>(level.getEntitiesOfClass(LivingEntity.class,
-				new AABB(center, center).inflate(radius),
-				entity -> Godhead.isAuraTarget(player, entity)));
-		// 实体射线目标也稳定参与爆炸，避免 Connector 返回实体命中点却遗漏 AABB 成员。
-		if (hit instanceof EntityHitResult entityHit
-				&& entityHit.getEntity() instanceof LivingEntity living
-				&& Godhead.isAuraTarget(player, living)
-				&& !targets.contains(living)) {
-			targets.add(living);
+		var cast = new PendingCast(player, level, center, radius, damage, castType, now, castTrace);
+		CASTS.put(player.getUUID(), cast);
+		broadcastCast(cast, Phase.WINDUP);
+		return true;
+	}
+
+	private static void tickCasts(MinecraftServer server) {
+		for (PendingCast cast : List.copyOf(CASTS.values())) {
+			ServerPlayer player = cast.player();
+			if (server.getPlayerList().getPlayer(player.getUUID()) != player || player.level() != cast.level()
+					|| !player.isAlive() || HardcoreRevivalCompat.isKnockedOut(player) || !wears(player)) {
+				cancelCast(player);
+				continue;
+			}
+			long now = cast.level().getGameTime();
+			if (now - cast.start() >= SacredVerdictBlastMessage.WINDUP_TICKS
+					&& CASTS.remove(player.getUUID(), cast)) {
+				settleCast(cast, now);
+			}
 		}
+	}
+
+	private static void settleCast(PendingCast cast, long now) {
+		ServerPlayer player = cast.player();
+		ServerLevel level = cast.level();
+		Vec3 center = cast.center();
+		long castTrace = cast.trace();
+		String castType = cast.damageType();
+		float damage = cast.damage();
+		List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class,
+				new AABB(center, center).inflate(cast.radius()), entity -> Godhead.isAuraTarget(player, entity));
 		logCastStart(castTrace, player, castType, targets.size(), damage, now);
 		withApplyingDamage(() -> {
 			for (LivingEntity target : targets) {
@@ -325,18 +350,34 @@ public final class SacredVerdict {
 			}
 			return null;
 		});
-		// 向施法者与同维度落点附近的观察者发送一次视觉事件。
-		var blast = new SacredVerdictBlastMessage(center, (float) radius);
-		double viewDistance = radius + 64.0D;
-		for (ServerPlayer observer : level.players()) {
-			if (observer == player || observer.distanceToSqr(center) <= viewDistance * viewDistance) {
-				ReliquaryNetworking.sendVerdictBlast(observer, blast);
+		broadcastCast(cast, Phase.BURST);
+	}
+
+	public static void cancelCast(ServerPlayer player) {
+		PendingCast cast = CASTS.remove(player.getUUID());
+		if (cast != null) {
+			broadcastCast(cast, Phase.CANCEL);
+		}
+	}
+
+	private static void broadcastCast(PendingCast cast, Phase phase) {
+		var message = new SacredVerdictBlastMessage(cast.trace(), phase, cast.center(), cast.radius());
+		double viewDistance = cast.radius() + 64.0D;
+		for (ServerPlayer observer : cast.level().players()) {
+			if (observer == cast.player() && phase == Phase.CANCEL && observer.hasDisconnected()) {
+				continue;
+			}
+			if (phase == Phase.CANCEL || observer == cast.player()
+					|| observer.distanceToSqr(cast.center()) <= viewDistance * viewDistance) {
+				ReliquaryNetworking.sendVerdictBlast(observer, message);
 			}
 		}
-		return true;
 	}
 
 	public static void onDeath(LivingEntity entity) {
+		if (entity instanceof ServerPlayer player) {
+			cancelCast(player);
+		}
 		MARKS.remove(entity.getUUID());
 		CovenantMarkerEffects.remove(entity, SummyReliquary.SACRED_VERDICT_EFFECT.get());
 		LAST_BONUS_TICK.keySet().removeIf(key -> key.target().equals(entity.getUUID()));
@@ -362,6 +403,7 @@ public final class SacredVerdict {
 	}
 
 	public static void clear() {
+		CASTS.clear();
 		MARKS.clear();
 		CANDIDATES.clear();
 		CONFIRMED.clear();
@@ -615,6 +657,10 @@ public final class SacredVerdict {
 		}
 		LAST_DUPLICATE_LOG.put(key, now);
 		return true;
+	}
+
+	private record PendingCast(ServerPlayer player, ServerLevel level, Vec3 center, double radius,
+			float damage, String damageType, long start, long trace) {
 	}
 
 	private record Mark(long until) {

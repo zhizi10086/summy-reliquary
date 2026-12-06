@@ -671,7 +671,7 @@
   "item.summy-reliquary.sacred_verdict.desc.2": "— Psalm 9:8",
   "item.summy-reliquary.sacred_verdict.shift.1": "Attacks have a %s%% chance to apply Sacred Verdict for %s s.",
   "item.summy-reliquary.sacred_verdict.shift.2": "A qualifying hit deals extra true damage equal to %s%% of the marked target's max health, capped at %s%% of the attacker's max health.",
-  "item.summy-reliquary.sacred_verdict.shift.3": "Press R to detonate a holy blast at the crosshair with a %s-block radius, dealing %s damage and applying Sacred Verdict for %s s.",
+  "item.summy-reliquary.sacred_verdict.shift.3": "Press R to lock onto the aimed spot. After a brief charge, the blast deals %2$s damage and applies Sacred Verdict for %3$s s to enemies within %1$s blocks.",
   "item.summy-reliquary.sacred_verdict.shift.4": "Cooldown|%s s",
   "item.summy-reliquary.sacred_verdict.fail.no_target": "No valid target ahead of the crosshair.",
 

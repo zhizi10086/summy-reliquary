@@ -7,17 +7,23 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/** 成功施放后同步一次命中点和爆炸半径。 */
-public record SacredVerdictBlastMessage(Vec3 center, float radius) {
+/** 同步裁决的锁定爆点、实际判定半径和施法阶段。 */
+public record SacredVerdictBlastMessage(long castId, Phase phase, Vec3 center, double radius) {
+	public static final int WINDUP_TICKS = 8;
+	public enum Phase { WINDUP, BURST, CANCEL }
+
 	public SacredVerdictBlastMessage(FriendlyByteBuf buffer) {
-		this(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()), buffer.readFloat());
+		this(buffer.readVarLong(), buffer.readEnum(Phase.class),
+				new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()), buffer.readDouble());
 	}
 
 	public void encode(FriendlyByteBuf buffer) {
+		buffer.writeVarLong(castId);
+		buffer.writeEnum(phase);
 		buffer.writeDouble(center.x);
 		buffer.writeDouble(center.y);
 		buffer.writeDouble(center.z);
-		buffer.writeFloat(radius);
+		buffer.writeDouble(radius);
 	}
 
 	public void handle(Supplier<NetworkEvent.Context> contextSupplier) {
