@@ -27,6 +27,7 @@
   ],
   "client": [
     "ShadowEntityRendererMixin",
+    "SalvationWhiteMixin",
     "ShadowGlowMixin",
     "HumanoidModelMixin",
     "HeldItemFeatureRendererMixin",

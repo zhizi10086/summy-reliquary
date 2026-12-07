@@ -4,7 +4,6 @@ import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.entity.ThrownSpear;
 import com.summy.reliquary.util.CurioHelper;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -45,17 +44,6 @@ import java.util.UUID;
  * 各自提供触发概率，同一次命中最多只落一道光柱。
  */
 public final class HolyLightEffect {
-	/** 光柱重画时长（tick）：3 = 0.15 秒，短促有力 */
-	private static final int COLUMN_LINGER_TICKS = 3;
-	/** 光柱每点每 tick 的颗数 */
-	private static final int COLUMN_PARTICLES_PER_POINT = 2;
-	/** 光柱步距（格/点）：0.125 → 每格 8 个点 */
-	private static final double COLUMN_STEP = 0.125D;
-	/** 光柱起点相对碰撞箱顶部的高度差（格） */
-	private static final double COLUMN_TOP_LIFT = 7.0D;
-	/** 爆发环颗数（与救恩同款，另加 1 颗 FLASH） */
-	private static final int BURST_RING = 8;
-
 	/** 本模组的两种神性伤害（不参与记录，避免自我循环） */
 	private static final String HOLY_LIGHT_ID = "summy-reliquary.holy_light";
 	/** 1.7.9：炽天使之枪投掷的「落点圣光爆发」——独立真伤类型，不吃抗性 / 保护 / 倍率 */
@@ -103,8 +91,6 @@ public final class HolyLightEffect {
 
 	/** 还没结算的攻击（同一 tick 内累积） */
 	private static final List<Attack> PENDING = new ArrayList<>();
-	/** 还在重画的光柱 */
-	private static final List<Column> COLUMNS = new ArrayList<>();
 
 	/** 自检用：强制掷点结果（null = 正常随机） */
 	private static Boolean forcedRoll = null;
@@ -145,23 +131,6 @@ public final class HolyLightEffect {
 			this.baseline = baseline;
 			this.ornament = ornament;
 			this.weapon = weapon;
-		}
-	}
-
-	/** 一条还在重画的光柱 */
-	private static final class Column {
-		private final ServerLevel level;
-		private final UUID target;
-		private Vec3 from;
-		private Vec3 to;
-		private final long endTick;
-
-		private Column(ServerLevel level, UUID target, Vec3 from, Vec3 to, long endTick) {
-			this.level = level;
-			this.target = target;
-			this.from = from;
-			this.to = to;
-			this.endTick = endTick;
 		}
 	}
 
@@ -209,15 +178,13 @@ public final class HolyLightEffect {
 		}
 	}
 
-	/** 服务端每 tick：先结算本 tick 记录的攻击，再重画还没过期的光柱 */
+	/** 服务端每 tick：结算本 tick 记录的攻击 */
 	public static void tickServer(MinecraftServer server) {
-		long nowTick = now(server);
-		settle(server, nowTick);
-		redraw(nowTick);
+		settle(server);
 	}
 
 	/** 掷点并结算（每个攻击实例一次） */
-	private static void settle(MinecraftServer server, long nowTick) {
+	private static void settle(MinecraftServer server) {
 		if (PENDING.isEmpty()) {
 			return;
 		}
@@ -236,7 +203,7 @@ public final class HolyLightEffect {
 					attack.weapon ? ReliquaryConfig.holyLightChancePercentSpear() : 0,
 					attack.ornament ? Synergies.holyLightChancePercent(attacker) : 0);
 			if (rollPercent(attacker, chance)) {
-				applyHolyLight(attack, attacker, damage, nowTick);
+				applyHolyLight(attack, attacker, damage);
 			}
 		}
 	}
@@ -254,7 +221,7 @@ public final class HolyLightEffect {
 	}
 
 	/** 对主目标使用完整伤害，余波只命中附近符合资格的次目标。 */
-	private static void applyHolyLight(Attack attack, ServerPlayer attacker, float damage, long nowTick) {
+	private static void applyHolyLight(Attack attack, ServerPlayer attacker, float damage) {
 		ServerLevel level = attack.level;
 		Entity entity = level.getEntity(attack.target);
 		LivingEntity primary = entity instanceof LivingEntity living && living.isAlive() ? living : null;
@@ -279,7 +246,7 @@ public final class HolyLightEffect {
 				}
 			}
 		}
-		spawnColumn(level, attack.target, top, center, nowTick + COLUMN_LINGER_TICKS);
+		HolyLightVisuals.strike(level, primary, top, center);
 	}
 
 	private static void hurt(LivingEntity target, DamageSource source, float damage) {
@@ -309,58 +276,14 @@ public final class HolyLightEffect {
 
 	// ==================== 光柱与爆发 ====================
 
-	private static void spawnColumn(ServerLevel level, UUID target, Vec3 from, Vec3 to, long endTick) {
-		drawColumn(level, from, to);
-		// 爆发：与救恩完全相同的"8 颗环绕 + 1 颗 FLASH"，位置改到目标碰撞箱底部
-		spawnBurst(level, to);
-		COLUMNS.add(new Column(level, target, from, to, endTick));
-	}
-
 	/** 光柱起点：目标碰撞箱顶部 + 7 格 */
 	private static Vec3 columnTop(LivingEntity target) {
-		return new Vec3(target.getX(), target.getBoundingBox().maxY + COLUMN_TOP_LIFT, target.getZ());
+		return new Vec3(target.getX(), target.getBoundingBox().maxY + HolyLightVisuals.TOP_LIFT, target.getZ());
 	}
 
 	/** 光柱终点：目标碰撞箱底部 */
 	private static Vec3 columnBottom(LivingEntity target) {
 		return new Vec3(target.getX(), target.getBoundingBox().minY, target.getZ());
-	}
-
-	private static void drawColumn(ServerLevel level, Vec3 from, Vec3 to) {
-		int steps = (int) Math.max(1.0D, from.distanceTo(to) / COLUMN_STEP);
-		for (int index = 0; index <= steps; index++) {
-			Vec3 point = from.lerp(to, index / (double) steps);
-			level.sendParticles(ParticleTypes.ELECTRIC_SPARK, point.x, point.y, point.z,
-					COLUMN_PARTICLES_PER_POINT, 0.02D, 0.02D, 0.02D, 0.0D);
-		}
-	}
-
-	private static void spawnBurst(ServerLevel level, Vec3 center) {
-		for (int index = 0; index < BURST_RING; index++) {
-			double angle = Math.PI * 2.0D * index / BURST_RING;
-			level.sendParticles(ParticleTypes.ELECTRIC_SPARK, center.x + Math.cos(angle) * 0.6D, center.y,
-					center.z + Math.sin(angle) * 0.6D, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-		}
-		level.sendParticles(ParticleTypes.FLASH, center.x, center.y, center.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-	}
-
-	/** 重画还没过期的光柱；目标还活着就按当前碰撞箱重算两端 */
-	private static void redraw(long nowTick) {
-		if (COLUMNS.isEmpty()) {
-			return;
-		}
-		COLUMNS.removeIf(column -> {
-			if (nowTick > column.endTick) {
-				return true;
-			}
-			Entity entity = column.level.getEntity(column.target);
-			if (entity instanceof LivingEntity living && living.isAlive()) {
-				column.from = columnTop(living);
-				column.to = columnBottom(living);
-			}
-			drawColumn(column.level, column.from, column.to);
-			return false;
-		});
 	}
 
 	// ==================== 工具 ====================
@@ -524,41 +447,16 @@ public final class HolyLightEffect {
 		return lastDamage;
 	}
 
-	/** 自检用：当前还没过期的光柱条数 */
-	public static int activeColumns() {
-		return COLUMNS.size();
-	}
-
-	/** 自检用：清掉记录、光柱与统计 */
+	/** 自检用：清掉攻击记录与统计。 */
 	public static void reset() {
-		PENDING.clear();
-		COLUMNS.clear();
+		clear();
 		triggerCount = 0;
 		lastDamage = 0.0F;
 		forcedRoll = null;
 	}
 
-	/** 自检用：只清掉还在重画的光柱（大量采样时避免堆积） */
-	public static void clearColumns() {
-		COLUMNS.clear();
-	}
-
-	/** 服务端停止时清掉残留 */
+	/** 服务端停止时清掉残留。 */
 	public static void clear() {
 		PENDING.clear();
-		COLUMNS.clear();
-	}
-
-	// 常量访问（自检断言用）
-	public static int columnLingerTicks() {
-		return COLUMN_LINGER_TICKS;
-	}
-
-	public static int columnParticlesPerPoint() {
-		return COLUMN_PARTICLES_PER_POINT;
-	}
-
-	public static int burstRing() {
-		return BURST_RING;
 	}
 }
