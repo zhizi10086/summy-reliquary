@@ -59,12 +59,24 @@ public abstract class ShadowPlayerMixin implements DemonShadow.State {
 
 	@Override
 	public int summyReliquary$retreatTarget() {
-		return summyReliquary$entityData().get(summyReliquary$shadowRetreat);
+		return Math.max(-1, summyReliquary$entityData().get(summyReliquary$shadowRetreat));
 	}
 
 	@Override
 	public void summyReliquary$retreatTarget(int id) {
 		summyReliquary$entityData().set(summyReliquary$shadowRetreat, id);
+	}
+
+	@Override
+	public int summyReliquary$finishedRetreatTarget() {
+		int value = summyReliquary$entityData().get(summyReliquary$shadowRetreat);
+		return value < -1 ? ~value : -1;
+	}
+
+	@Override
+	public void summyReliquary$finishRetreat(int id) {
+		// 复用已有的实体追踪值，负值区分自然回隐和目标失效。旧入口仍返回 -1。
+		summyReliquary$entityData().set(summyReliquary$shadowRetreat, ~id);
 	}
 
 	@Unique

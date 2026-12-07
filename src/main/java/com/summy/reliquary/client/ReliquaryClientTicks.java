@@ -34,6 +34,7 @@ public final class ReliquaryClientTicks {
 		if (event.phase == TickEvent.Phase.END) {
 			ClientBloodDebtState.tick();
 			ShadowRetreatOverlay.tick();
+			ShadowRetreatMist.tick(net.minecraft.client.Minecraft.getInstance());
 			// 部分加载器会在客户端 tick 之后才处理网络包；这里先做一次兜底，
 			// 真正稳定的清除点仍在每帧渲染开始前。
 			ClientBloodDebtState.suppressMatchingDamageTilt(
