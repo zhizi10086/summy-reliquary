@@ -29,9 +29,14 @@ final class RangeRingRenderer extends RenderType {
 	private static final double TURN = Math.PI * 2.0;
 	private static final double HEIGHT = 0.075;
 	private static final double RETREAT_EQUATOR = 1.1;
-	private static final double[] RETREAT_HEIGHTS = {-5.0, -3.8, -2.4, -1.4, -0.9, -0.5, 0,
-			0.5, 0.9, 1.4, 2.4, 3.8, 5.0};
-	private static final int[] RETREAT_OPACITY = {0, 10, 15, 20, 32, 54, 60, 54, 32, 20, 15, 10, 0};
+	// 赤道带以深紫衬浅紫，在亮天空和水面上仍可辨认。
+	private static final double[] RETREAT_HEIGHTS = {-5.0, -3.8, -2.4, -1.4, -0.9, -0.5,
+			-0.24, -0.13, -0.055, 0.055, 0.13, 0.24, 0.5, 0.9, 1.4, 2.4, 3.8, 5.0};
+	private static final int[] RETREAT_OPACITY = {0, 10, 15, 20, 32, 54, 58, 196, 216, 216, 196, 58,
+			54, 32, 20, 15, 10, 0};
+	private static final int RETREAT_SHELL_COLOR = 0xBC97F6;
+	private static final int RETREAT_EDGE_COLOR = 0x441E68;
+	private static final int RETREAT_LINE_COLOR = 0xEBB1FF;
 	private static final int RETREAT_SEGMENTS = 96;
 	private static final double[] RETREAT_RADII = new double[RETREAT_HEIGHTS.length];
 	private static final int[][] RETREAT_ALPHA = new int[RETREAT_HEIGHTS.length][RETREAT_SEGMENTS];
@@ -155,13 +160,17 @@ final class RangeRingRenderer extends RenderType {
 		boolean cameraUnderwater = waterAt(level, new BlockPos.MutableBlockPos(), camera.x, camera.y, camera.z);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int row = 1; row < RETREAT_HEIGHTS.length - 1; row++) {
-			double y = center.y + RETREAT_HEIGHTS[row];
+			double height = RETREAT_HEIGHTS[row];
+			double y = center.y + height;
 			double radius = RETREAT_RADII[row];
+			boolean border = Math.abs(height) <= 0.13;
+			float submergedScale = border ? (cameraUnderwater ? 0.88F : 0.72F)
+					: (cameraUnderwater ? 0.65F : 0.30F);
 			for (int segment = 0; segment < RETREAT_SEGMENTS; segment++) {
 				double x = center.x + RETREAT_COS[segment] * radius;
 				double z = center.z + RETREAT_SIN[segment] * radius;
 				int alpha = RETREAT_OPACITY[row];
-				if (waterAt(level, pos, x, y, z)) alpha = Math.round(alpha * (cameraUnderwater ? 0.65F : 0.30F));
+				if (waterAt(level, pos, x, y, z)) alpha = Math.round(alpha * submergedScale);
 				RETREAT_ALPHA[row][segment] = alpha;
 			}
 		}
@@ -190,8 +199,12 @@ final class RangeRingRenderer extends RenderType {
 		float x = (float) (origin.x + RETREAT_COS[segment] * radius);
 		float y = (float) (origin.y + RETREAT_HEIGHTS[row]);
 		float z = (float) (origin.z + RETREAT_SIN[segment] * radius);
+		double height = Math.abs(RETREAT_HEIGHTS[row]);
+		int color = RETREAT_SHELL_COLOR;
+		if (height <= 0.055) color = RETREAT_LINE_COLOR;
+		else if (height <= 0.13) color = RETREAT_EDGE_COLOR;
 		int alpha = RETREAT_ALPHA[row][segment];
-		buffer.vertex(matrix, x, y, z).color(188, 151, 246, alpha).endVertex();
+		buffer.vertex(matrix, x, y, z).color((color >> 16) & 255, (color >> 8) & 255, color & 255, alpha).endVertex();
 	}
 
 	private static void band(VertexConsumer buffer, Matrix4f matrix, Vec3 center, double a, double b,
