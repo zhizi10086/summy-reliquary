@@ -51,6 +51,12 @@ public final class HexSealCastRenderer {
 	private static Frame deferred;
 	private static final HexSealCastGeometry.Mesh SCREEN = HexSealCastGeometry.Mesh.screen();
 
+	private static float screenTint;
+
+	static float screenTint() {
+		return screenTint;
+	}
+
 	private HexSealCastRenderer() {}
 
 	static void registerShaders(RegisterShadersEvent event) throws IOException {
@@ -116,6 +122,7 @@ public final class HexSealCastRenderer {
 		}
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 		deferred = null;
+		screenTint = 0;
 		changeLevel(client.level);
 		if (level == null || client.player == null || shader == null || CASTS.isEmpty()) return;
 		float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -150,6 +157,7 @@ public final class HexSealCastRenderer {
 			cast.shape().draw(vertices, origin, axis, age, self && first);
 			maskBody |= self && !first;
 		}
+		screenTint = tint;
 		if (vertices.isEmpty() && tint < 0.002F && distortion < 0.002F) return;
 		var body = new HexSealCastGeometry.Mesh(clip, camera, scene.viewWidth, scene.viewHeight);
 		if (maskBody) {

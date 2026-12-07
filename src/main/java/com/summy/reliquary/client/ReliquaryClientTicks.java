@@ -38,6 +38,7 @@ public final class ReliquaryClientTicks {
 	@SubscribeEvent
 	public static void onClientTickPost(ClientTickEvent.Post event) {
 		ClientBloodDebtState.tick();
+		ShadowRetreatOverlay.tick();
 		// 部分加载器会在客户端 tick 之后才处理网络包；这里先做一次兜底，
 		// 真正稳定的清除点仍在每帧渲染开始前。
 		ClientBloodDebtState.suppressMatchingDamageTilt(

@@ -68,6 +68,8 @@ public final class SalvationDomain {
 				if (lock == null) {
 					lock = new Lock(level, target);
 					locks.put(id, lock);
+					lock.duration = duration;
+					lock.sync();
 				}
 				lock.progress++;
 				lock.duration = duration;
@@ -141,7 +143,7 @@ public final class SalvationDomain {
 		private long id = HolyLightVisuals.nextId();
 		private int progress;
 		private int duration;
-		private int lastSnapshot;
+		private int lastSnapshot = -1;
 
 		private Lock(ServerLevel level, LivingEntity target) {
 			this.level = level;
@@ -156,7 +158,7 @@ public final class SalvationDomain {
 		}
 
 		private void sync() {
-			boolean refresh = lastSnapshot == 0 || progress - lastSnapshot >= SNAPSHOT_INTERVAL;
+			boolean refresh = lastSnapshot < 0 || progress - lastSnapshot >= SNAPSHOT_INTERVAL;
 			HolyLightMessage snapshot = message(Phase.LOCK);
 			viewers.removeIf(viewer -> {
 				if (HolyLightVisuals.canSee(viewer, level, snapshot.to())) return false;
@@ -174,7 +176,7 @@ public final class SalvationDomain {
 		}
 
 		private void cancel() {
-			if (lastSnapshot == 0) return;
+			if (lastSnapshot < 0) return;
 			HolyLightMessage stopped = message(Phase.CANCEL);
 			for (ServerPlayer viewer : viewers) {
 				if (!viewer.isRemoved() && viewer.serverLevel() == level) {
@@ -183,7 +185,7 @@ public final class SalvationDomain {
 			}
 			viewers.clear();
 			id = HolyLightVisuals.nextId();
-			lastSnapshot = 0;
+			lastSnapshot = -1;
 		}
 	}
 }
