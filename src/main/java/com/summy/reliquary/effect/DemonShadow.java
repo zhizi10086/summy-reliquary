@@ -38,6 +38,8 @@ public final class DemonShadow {
 		void summyReliquary$robeHidden(boolean hidden);
 		int summyReliquary$retreatTarget();
 		void summyReliquary$retreatTarget(int id);
+		int summyReliquary$finishedRetreatTarget();
+		void summyReliquary$finishRetreat(int id);
 	}
 
 	public static boolean hidden(LivingEntity entity) {
@@ -99,9 +101,13 @@ public final class DemonShadow {
 		boolean robe = eligible(player, able) && remaining == 0 && !inCircle;
 		if (robe || (remaining == 0 && target == null)) {
 			data.remove(RETREAT);
+		}
+		if (robe && target != null) {
+			state.summyReliquary$finishRetreat(target.getId());
+		} else if (able && target != null) {
+			state.summyReliquary$retreatTarget(target.getId());
+		} else if (state.summyReliquary$retreatTarget() >= 0) {
 			state.summyReliquary$retreatTarget(-1);
-		} else {
-			state.summyReliquary$retreatTarget(able && target != null ? target.getId() : -1);
 		}
 		state.summyReliquary$robeHidden(robe);
 		boolean wasHidden = hidden(player);
