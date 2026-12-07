@@ -50,7 +50,7 @@ public final class SalvationWhiteLayer extends RenderType {
 	}
 
 	public static VertexConsumer buffer(ResourceLocation texture) {
-		if (shader == null || SHADER_SHADOW_PASS.getAsBoolean()) return null;
+		if (shader == null || inShadowPass()) return null;
 		RenderType layer = LAYERS.apply(texture);
 		TEXTURES.putIfAbsent(layer, texture);
 		FIXED.computeIfAbsent(layer, type -> new ByteBufferBuilder(type.bufferSize()));
@@ -74,6 +74,10 @@ public final class SalvationWhiteLayer extends RenderType {
 		} catch (ReflectiveOperationException | LinkageError ignored) {
 			return () -> false;
 		}
+	}
+
+	static boolean inShadowPass() {
+		return SHADER_SHADOW_PASS.getAsBoolean();
 	}
 
 	static boolean queued() {

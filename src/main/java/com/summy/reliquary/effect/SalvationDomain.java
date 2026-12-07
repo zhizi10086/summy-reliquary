@@ -28,6 +28,12 @@ public final class SalvationDomain {
 	private static final Map<UUID, Map<UUID, Lock>> LOCKS = new HashMap<>();
 	private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
 
+	/** 同步实际领域半径，零表示当前未佩戴救恩。 */
+	public interface RangeState {
+		float summyReliquary$salvationRadius();
+		void summyReliquary$salvationRadius(float radius);
+	}
+
 	private SalvationDomain() {}
 
 	public static void tickServer(MinecraftServer server) {
@@ -40,6 +46,7 @@ public final class SalvationDomain {
 			}
 			ServerLevel level = caster.serverLevel();
 			double radius = radiusFor(caster);
+			((RangeState) caster).summyReliquary$salvationRadius((float) radius);
 			int duration = Math.max(1, (int) Math.round(ReliquaryConfig.salvationLockSeconds() * 20.0D));
 			Map<UUID, Lock> locks = LOCKS.computeIfAbsent(caster.getUUID(), id -> new HashMap<>());
 			Set<UUID> seen = new HashSet<>();
@@ -109,6 +116,7 @@ public final class SalvationDomain {
 
 	/** 当刻取消该施法者的可见锁定。 */
 	public static void forget(ServerPlayer player) {
+		((RangeState) player).summyReliquary$salvationRadius(0.0F);
 		var locks = LOCKS.remove(player.getUUID());
 		if (locks != null) locks.values().forEach(Lock::cancel);
 	}
