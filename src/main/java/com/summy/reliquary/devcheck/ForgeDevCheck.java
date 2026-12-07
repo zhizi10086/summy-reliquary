@@ -1163,7 +1163,7 @@ public final class ForgeDevCheck {
 			error = throwable.toString();
 		}
 		String ringType = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE
-				.getKey(com.summy.reliquary.effect.VengefulSpirit.ringParticle()));
+				.getKey(SummyReliquary.SHORT_FLAME.get()));
 		// 1.7.3：粒子走"自建 SpriteSet + 纯 providers.put"这条与加载器无关的路，
 		// 所以两端都必须发 summy-reliquary:short_flame（不再有 Kilt 回退原版火焰）
 		boolean ringTypeOk = "summy-reliquary:short_flame".equals(ringType);
@@ -6252,7 +6252,7 @@ public final class ForgeDevCheck {
 			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
-					&& "27".equals(protocol);
+					&& "29".equals(protocol);
 			if (!config) {
 				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
 								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 27）",
@@ -12818,7 +12818,7 @@ public final class ForgeDevCheck {
 		resetDemonPactState(player);
 	}
 
-	/** 复仇之魂范围圈：佩戴才生成、每 tick 一批、半径 3、逆时针（与救恩反相）、火焰粒子 */
+	/** 自检复仇之魂半径的同步、联动和清除。 */
 	private static void checkFlameRing(ServerPlayer player) {
 		resetDemonPactState(player);
 		player.getInventory().clearContent();
@@ -12829,38 +12829,22 @@ public final class ForgeDevCheck {
 				com.summy.reliquary.effect.EvilUnlock.VENGEFUL_SPIRIT.bit());
 		com.summy.reliquary.effect.SlotSizing.syncNow(player);
 
-		com.summy.reliquary.effect.VengefulSpirit.resetRingBatches();
-		com.summy.reliquary.effect.VengefulSpirit.tickRing(player);
-		int without = com.summy.reliquary.effect.VengefulSpirit.ringBatches();
+		var state = (com.summy.reliquary.effect.VengefulSpirit.RangeState) player;
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, false);
+		boolean unworn = state.summyReliquary$vengefulRadius() == 0;
 		equip(player, ReliquarySlots.BLESSING, SummyReliquary.VENGEFUL_SPIRIT.get());
-		com.summy.reliquary.effect.VengefulSpirit.tickRing(player);
-		com.summy.reliquary.effect.VengefulSpirit.tickRing(player);
-		int with = com.summy.reliquary.effect.VengefulSpirit.ringBatches();
-
-		double radius = com.summy.reliquary.effect.VengefulSpirit.effectiveRadius(player);
-		// 1.6.7：同时佩戴硫磺火时范围扩大到配置值（默认 3 → 4）
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, false);
+		boolean base = state.summyReliquary$vengefulRadius() == 3;
 		equip(player, ReliquarySlots.REVELATION, SummyReliquary.BRIMSTONE.get());
-		double radiusWithBrimstone = com.summy.reliquary.effect.VengefulSpirit.effectiveRadius(player);
-		unequip(player, ReliquarySlots.REVELATION);
-		// 1.6.8：佩戴亚巴顿时优先取更高的一档（5 格）
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, false);
+		boolean brimstone = state.summyReliquary$vengefulRadius() == 4;
 		equip(player, ReliquarySlots.REVELATION, SummyReliquary.ABADDON.get());
-		double radiusWithAbaddon = com.summy.reliquary.effect.VengefulSpirit.effectiveRadius(player);
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, false);
+		boolean abaddon = state.summyReliquary$vengefulRadius() == 5;
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, true);
+		boolean knockedOut = state.summyReliquary$vengefulRadius() == 0;
+		require("vengeful-spirit-orbit-radius", unworn && base && brimstone && abaddon && knockedOut);
 		unequip(player, ReliquarySlots.REVELATION);
-		// 1.6.7：粒子换成"短寿命火焰"（贴图仍是原版火焰，寿命 4~8 tick，走动不再拖尾）
-		boolean flame = com.summy.reliquary.effect.VengefulSpirit.ringParticle()
-				== SummyReliquary.SHORT_FLAME.get();
-		// 方向：救恩是 +1.5°/tick（顺时针），复仇之魂取负号 → 逆时针
-		double salvationPhase = 100L * 1.5D * Math.PI / 180.0D;
-		boolean reversed = Math.abs(com.summy.reliquary.effect.VengefulSpirit.ringPhase(100L)
-				+ salvationPhase) < 1.0E-9D;
-		boolean smooth = Math.abs(com.summy.reliquary.effect.VengefulSpirit.ringPhase(101L)
-				- com.summy.reliquary.effect.VengefulSpirit.ringPhase(100L)
-				+ 1.5D * Math.PI / 180.0D) < 1.0E-9D;
-
-		log("复仇之魂范围圈：未佩戴批次数=" + without + "（应 0）、佩戴 2 tick 后=" + with + "（应 2 = 每 tick 一批）、"
-				+ "半径=" + radius + "（应 3.0）、戴硫磺火后=" + radiusWithBrimstone + "（应 4.0）、"
-				+ "戴亚巴顿后=" + radiusWithAbaddon + "（应 5.0）、短寿命火焰粒子=" + flame + "（应 true）、与救恩反相（逆时针）="
-				+ reversed + "（应 true）、每 tick 只转 1.5°=" + smooth + "（应 true）");
 		clearBlessingSlots(player);
 		resetDemonPactState(player);
 	}

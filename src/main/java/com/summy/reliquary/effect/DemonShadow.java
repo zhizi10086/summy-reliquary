@@ -98,11 +98,14 @@ public final class DemonShadow {
 			double dz = player.getZ() - target.getZ();
 			inCircle = dx * dx + dz * dz <= RETREAT_RADIUS * RETREAT_RADIUS;
 		}
+		// 走完撤离限制即可停雾，环境亮度只决定此时能不能回隐。
+		boolean escaped = able && target != null && remaining == 0 && !inCircle;
 		boolean robe = eligible(player, able) && remaining == 0 && !inCircle;
+		// 亮处停雾后仍保留撤离目标，直到真正回隐，避免折返时在圈内入隐。
 		if (robe || (remaining == 0 && target == null)) {
 			data.remove(RETREAT);
 		}
-		if (robe && target != null) {
+		if (escaped) {
 			state.summyReliquary$finishRetreat(target.getId());
 		} else if (able && target != null) {
 			state.summyReliquary$retreatTarget(target.getId());

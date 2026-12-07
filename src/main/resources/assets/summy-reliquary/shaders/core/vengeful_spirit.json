@@ -1,0 +1,54 @@
+{
+  "vertex": "summy-reliquary:revelation_beam",
+  "fragment": "summy-reliquary:vengeful_spirit",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "SceneDepth"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "InverseClip",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Origin",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Tick",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Spirit",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Seed",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    }
+  ]
+}

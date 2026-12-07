@@ -20,10 +20,12 @@ import net.minecraft.world.entity.LivingEntity;
  * 所以不吃七罪/七德/最终倍率，也不会触发契约的生命吸取。
  */
 public final class VengefulSpirit {
-	/** 范围圈每 tick 生成的点数（与救恩一致） */
-	public static final int RING_POINTS = 8;
-	/** 范围圈的高度偏移 */
-	public static final double RING_LIFT = 0.15D;
+	public static final int RING_POINTS = 6;
+
+	public interface RangeState {
+		float summyReliquary$vengefulRadius();
+		void summyReliquary$vengefulRadius(float radius);
+	}
 
 	private VengefulSpirit() {
 	}
@@ -36,7 +38,7 @@ public final class VengefulSpirit {
 	/**
 	 * 生效半径（格）：1.6.7 起同时佩戴「硫磺火」时用配置里的更大半径（默认 3 → 4）。
 	 *
-	 * <p>伤害判定与粒子环共用同一个值，避免"伤害打得到、圈却画小了"。
+	 * <p>伤害与客户端火环共用服务端半径。
 	 */
 	public static double effectiveRadius(LivingEntity entity) {
 		// 1.6.8：佩戴亚巴顿时优先取更高的一档
@@ -70,66 +72,15 @@ public final class VengefulSpirit {
 		}
 	}
 
-	/**
-	 * 服务端**每 tick**：在半径圈上生成一批火焰粒子（1.6.3 新增）。
-	 *
-	 * <p>与救恩的领域边界同款做法：每 tick 一批、每批只转 1.5°，相邻几批叠在一起才看得出连续旋转；
-	 * 火焰粒子的寿命只有十几 tick，也必须逐 tick 生成才像"一直存在"。
-	 * 相位取负号 → **逆时针**（与救恩的顺时针反相）。
-	 */
-	public static void tickRing(ServerPlayer player) {
-		if (!wears(player)) {
-			return;
-		}
-		spawnRing(player);
+	/** 服务端同步绘制半径，倒地或摘下饰品时清空。 */
+	public static void updateRange(ServerPlayer player, boolean knockedOut) {
+		float radius = !knockedOut && player.isAlive() && wears(player) ? (float) effectiveRadius(player) : 0.0F;
+		((RangeState) player).summyReliquary$vengefulRadius(radius);
 	}
 
-	/** 半径圈上的火焰粒子（逆时针；与救恩的旋转方向相反） */
-	public static void spawnRing(ServerPlayer player) {
-		ServerLevel level = player.serverLevel();
-		double radius = effectiveRadius(player);
-		double phase = ringPhase(level.getGameTime());
-		// 1.7.3：粒子注册改成"不依赖 Forge 事件"的路径（见 ReliquaryParticles），
-		// Forge 与 Kilt 都能真正渲染我们的短寿命火焰，所以不再需要在服务端回退。
-		net.minecraft.core.particles.SimpleParticleType particle = ringParticleType();
-		for (int index = 0; index < RING_POINTS; index++) {
-			double angle = phase + Math.PI * 2.0D * index / RING_POINTS;
-			// Forge：短寿命火焰（贴图仍是原版火焰，只是寿命 4~8 tick）——走动时不再拖尾
-			// Kilt：退回原版火焰（见 ringParticleType 的说明）
-			level.sendParticles(particle,
-				player.getX() + Math.cos(angle) * radius,
-				player.getY() + RING_LIFT,
-				player.getZ() + Math.sin(angle) * radius,
-				1, 0.0D, 0.0D, 0.0D, 0.0D);
-		}
-		ringBatches++;
-	}
-
-	/**
-	 * 火焰环使用的粒子类型：始终是我们的**短寿命火焰**（1.7.3 起 Kilt 也能注册成功）。
-	 */
-	public static net.minecraft.core.particles.SimpleParticleType ringParticleType() {
-		return SummyReliquary.SHORT_FLAME.get();
-	}
-
-	/** 自检用：某一 tick 的相位角（弧度）。负号 = 逆时针，与救恩的 +1.5°/tick 刚好反相。 */
-	public static double ringPhase(long gameTime) {
-		return -gameTime * 1.5D * Math.PI / 180.0D;
-	}
-
-	/** 自检用：累计生成批次数与单批点数、高度 */
-	private static int ringBatches;
-
-	public static int ringBatches() {
-		return ringBatches;
-	}
-
-	public static void resetRingBatches() {
-		ringBatches = 0;
-	}
-
-	public static net.minecraft.core.particles.SimpleParticleType ringParticle() {
-		return ringParticleType();
+	/** 火环每刻逆时针旋转 1.5 度。 */
+	public static double ringPhase(double gameTime) {
+		return -(gameTime % 240.0D) * Math.PI / 120.0D;
 	}
 
 	/** 落地一次狱火伤害（清无敌帧、无视护甲） */
