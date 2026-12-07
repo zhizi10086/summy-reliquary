@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.effect.HolyLightTimeline;
 import com.summy.reliquary.effect.RevelationBeam.BeamKind;
 import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.config.ReliquaryClientConfig;
@@ -68,6 +69,7 @@ public final class RevelationBeamRenderer {
 	}
 
 	private static void changeLevel(ClientLevel level) {
+		HolyLightClient.changeLevel(level);
 		if (currentLevel != level) {
 			BEAMS.clear();
 			deferred = null;
@@ -90,16 +92,20 @@ public final class RevelationBeamRenderer {
 		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
 			Frame frame = deferred;
 			deferred = null;
-			if (frame != null && currentLevel == client.level) render(client.getMainRenderTarget(), frame);
+			if (frame != null && currentLevel == client.level) {
+				SalvationWhiteLayer.draw(client.getMainRenderTarget(), frame.entityProjection(), depth);
+				if (!frame.draws().isEmpty()) render(client.getMainRenderTarget(), frame);
+			}
 			return;
 		}
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 		deferred = null;
 		changeLevel(client.level);
-		if (currentLevel == null || BEAMS.isEmpty()) return;
+		if (currentLevel == null || shader == null) return;
 		long tick = currentLevel.getGameTime();
 		BEAMS.values().removeIf(beam -> beam.endTick <= tick);
-		if (shader == null || BEAMS.isEmpty()) return;
+		var columns = HolyLightClient.active(tick);
+		if (BEAMS.isEmpty() && columns.isEmpty() && !SalvationWhiteLayer.queued()) return;
 
 		float framePartial = event.getPartialTick();
 		double now = tick + framePartial;
@@ -135,12 +141,23 @@ public final class RevelationBeamRenderer {
 			float height = self && !first ? client.player.getBbHeight() : 0;
 			float ageOrProgress = charging ? Mth.clamp(age / beam.chargeTicks, 0, 1) : age;
 			draws.add(new Draw(origin, axis, length, radius, ageOrProgress, remaining, beam.kind, view,
-					charging, flash, feet, height, area));
+					charging, flash, feet, height, area, 0));
 		}
-		if (draws.isEmpty()) return;
+		for (var light : columns) {
+			var column = light.column(now, framePartial);
+			if (column == null) continue;
+			Vec3 top = column.top().subtract(camera);
+			Vec3 bottom = column.bottom().subtract(camera);
+			Vector4f area = bounds(clip, top, column.mode() == 1 ? top : bottom, 2.35F);
+			if (area == null) continue;
+			float gain = HolyLightTimeline.nearGain(column.mode() == 1 ? top.length() : bottom.length());
+			draws.add(new Draw(top, new Vec3(0, -1, 0), (float) top.distanceTo(bottom), 0.41F,
+					column.age(), 0, BeamKind.HOLY, 1, false, gain, Vec3.ZERO, 0, area, column.mode()));
+		}
+		if (draws.isEmpty() && !SalvationWhiteLayer.queued()) return;
 		// 保存云层绘制前的深度。云层之后合成时，实心地形仍能挡住光束。
 		copySceneDepth(client.getMainRenderTarget());
-		deferred = new Frame(clip.invert(), draws);
+		deferred = new Frame(new Matrix4f(RenderSystem.getProjectionMatrix()), new Matrix4f(clip).invert(), draws);
 	}
 
 	private static float flashGain(double distance) {
@@ -225,6 +242,7 @@ public final class RevelationBeamRenderer {
 				shader.safeGetUniform("Flash").set(draw.flash());
 				shader.safeGetUniform("Feet").set((float) draw.feet().x, (float) draw.feet().y, (float) draw.feet().z);
 				shader.safeGetUniform("BodyHeight").set(draw.height());
+				shader.safeGetUniform("Vertical").set(draw.vertical());
 				shader.safeGetUniform("Demon").set(draw.kind() == BeamKind.DEMON_FLAME ? 1 : 0);
 				shader.apply();
 				RenderSystem.enableBlend();
@@ -255,10 +273,11 @@ public final class RevelationBeamRenderer {
 		}
 	}
 
-	private record Frame(Matrix4f inverseClip, List<Draw> draws) {}
+	// Forge ???????????????????
+	private record Frame(Matrix4f entityProjection, Matrix4f inverseClip, List<Draw> draws) {}
 
 	private record Draw(Vec3 origin, Vec3 axis, float length, float radius, float age, float remaining,
-			BeamKind kind, int view, boolean charging, float flash, Vec3 feet, float height, Vector4f area) {}
+			BeamKind kind, int view, boolean charging, float flash, Vec3 feet, float height, Vector4f area, int vertical) {}
 
 	private static final class Beam {
 		private final BeamKind kind;

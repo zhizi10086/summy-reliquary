@@ -141,6 +141,7 @@ public final class ReliquaryEvents {
 		com.summy.reliquary.effect.DemonPact.clear();
 		com.summy.reliquary.effect.Betrayal.clear();
 		com.summy.reliquary.effect.HolyLightEffect.clear();
+		com.summy.reliquary.effect.SalvationDomain.clear();
 		SoulShield.clear();
 		com.summy.reliquary.effect.Habit.clear();
 		com.summy.reliquary.effect.CombatTuning.clear();

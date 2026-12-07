@@ -285,18 +285,15 @@ public final class ForgeDevCheck {
 				case 1880 -> checkTextsAndIcons(player);
 				case 1900 -> checkVirtuesInheritance(player);
 				case 1920 -> checkCommandPermissions(player);
-				case 1922 -> checkSalvationParticles(player);
+				case 1922 -> checkSalvationVisualTimeline();
 				case 1923 -> checkSalvationTargetable(player);
 				case 1925 -> prepareSalvationDomain(player);
 				case 1930 -> checkSalvationRadius(player);
 				case 1932 -> checkSalvationDamage(player);
-				case 1933 -> checkSalvationBeams(true);
 				case 1934 -> checkSalvationLockBases(player);
 				case 1936 -> checkSalvationConfig(player);
 				case 1938 -> prepareSalvationBoundary(player);
-				case 1958 -> checkSalvationBoundary(player);
 				case 1959 -> cleanupSalvationDomain(player);
-				case 1945 -> checkSalvationBeams(false);
 				case 1961 -> checkContritionFailureKeys(player);
 				case 1963 -> checkContritionThrottle(player);
 				case 1965 -> checkContritionMessages(player);
@@ -3438,7 +3435,6 @@ public final class ForgeDevCheck {
 
 	/** 边界频率专用：这一刻清零计数，20 tick 后（1958）读取 —— 期间不能再手动推进领域，否则计数会失真 */
 	private static void prepareSalvationBoundary(ServerPlayer player) {
-		com.summy.reliquary.effect.SalvationDomain.resetBoundaryBatches();
 		log("救恩边界：已清零批次计数，等待 20 tick");
 	}
 
@@ -3552,24 +3548,13 @@ public final class ForgeDevCheck {
 		}
 		chicken.moveTo(player.getX(), player.getY(), player.getZ() + 4.0D, 0.0F, 0.0F);
 		player.serverLevel().addFreshEntity(chicken);
-		Vec3 zombieCharge = com.summy.reliquary.effect.SalvationDomain.chargePoint(zombie);
-		Vec3 chickenCharge = com.summy.reliquary.effect.SalvationDomain.chargePoint(chicken);
-		double zombieTop = zombie.getBoundingBox().maxY;
-		double chickenTop = chicken.getBoundingBox().maxY;
-		boolean zombieOk = Math.abs(zombieCharge.y - (zombieTop + 3.0D)) < 1.0E-6;
-		boolean chickenOk = Math.abs(chickenCharge.y - (chickenTop + 3.0D)) < 1.0E-6;
-		double zombieBeam = zombieCharge.distanceTo(com.summy.reliquary.effect.SalvationDomain.bodyCenter(zombie));
-		// 若错误地按"脚底 + 3"算，基准会比现在低一个身高（僵尸约 1.95、鸡约 0.7）
-		double zombieWrongGap = zombieCharge.y - (zombie.getY() + 3.0D);
-		double chickenWrongGap = chickenCharge.y - (chicken.getY() + 3.0D);
+		double lift = com.summy.reliquary.effect.HolyLightVisuals.TOP_LIFT;
+		double zombieHeight = zombie.getBoundingBox().maxY + lift - zombie.getY();
+		double chickenHeight = chicken.getBoundingBox().maxY + lift - chicken.getY();
 		zombie.discard();
 		chicken.discard();
-		log(String.format("锁定基准：僵尸 蓄力点 y=%.2f（碰撞箱顶 %.2f + 3）=%.2f、鸡 蓄力点 y=%.2f"
-				+ "（碰撞箱顶 %.2f + 3，成立=%s）；按脚底算会分别低 %.2f / %.2f",
-				zombieCharge.y, zombieTop, zombieTop + 3.0D, chickenCharge.y, chickenTop, chickenOk,
-				zombieWrongGap, chickenWrongGap));
-		log(String.format("粒子束：从蓄力点射向身体中部，长度 %.2f 格（= 3 + 半个身高），两处基准都按碰撞箱顶部算=%s",
-				zombieBeam, zombieOk && chickenOk));
+		log(String.format("救恩蓄光高度：僵尸 %.2f 格、鸡 %.2f 格，按各自碰撞箱顶部加 %.1f 格",
+				zombieHeight, chickenHeight, lift));
 	}
 
 	/** 1.5.1 默认值核对：半径 3/4、锁定 1 秒、伤害 7、冷却 0.5 秒、光柱 21 */
@@ -3583,14 +3568,6 @@ public final class ForgeDevCheck {
 				com.summy.reliquary.config.ReliquaryConfig.salvationDamage(),
 				com.summy.reliquary.config.ReliquaryConfig.salvationCooldownSeconds(),
 				com.summy.reliquary.config.ReliquaryConfig.beamLength()));
-	}
-
-	/** 边界生成频率：20 tick 内应生成 5 批（每 4 tick 一批） */
-	private static void checkSalvationBoundary(ServerPlayer player) {
-		int batches = com.summy.reliquary.effect.SalvationDomain.boundaryBatches();
-		// 1.5.2 起改成每 tick 一批（电火花寿命只有 2~3 tick，靠密集重叠才看得出连续旋转）
-		boolean ok = batches >= 18 && batches <= 22;
-		log("救恩边界：20 tick 内批次数=" + batches + "（应 ≈20，每 tick 一批、每批 8 点、1.5°/tick）→ " + ok);
 	}
 
 	/** 救恩自检收尾：卸下救恩与终末天启，并清掉附近的测试生物 */
@@ -3639,24 +3616,15 @@ public final class ForgeDevCheck {
 
 	// ==================== 1.5.2：救恩粒子 / 痛悔短祷文案与节流 / 创世纪确认 / 重生点标记 / 美德提示门 ====================
 
-	/** 救恩的锁定粒子与粒子束都必须是短寿命的 CRIT（END_ROD 会拖 3~3.5 秒） */
-	private static void checkSalvationParticles(ServerPlayer player) {
-		var lock = com.summy.reliquary.effect.SalvationDomain.lockParticle();
-		var beam = com.summy.reliquary.effect.SalvationDomain.beamParticle();
-		boolean ok = lock == net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK
-				&& beam == net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK;
-		log("救恩粒子：锁定=" + lock + "、粒子束=" + beam
-				+ "（都应为 ELECTRIC_SPARK，寿命 2~3 tick，靠逐 tick 重复生成补出 0.5 秒存在感）→ " + ok
-				+ "（应为 true）；锁定密度=" + com.summy.reliquary.effect.SalvationDomain.lockDensity()
-				+ "（应 3）、束重画=" + com.summy.reliquary.effect.SalvationDomain.beamLingerTicks()
-				+ " tick（应 10）");
-	}
-
-	/** 救恩粒子束的存活周期：打击后立刻有活跃光束，10 tick（0.5 秒）后自动清空 */
-	private static void checkSalvationBeams(boolean expectedAlive) {
-		int alive = com.summy.reliquary.effect.SalvationDomain.activeBeams();
-		String hint = expectedAlive ? "（打击后应 > 0）" : "（0.5 秒后应为 0）";
-		log("救恩粒子束存活：" + alive + " 条" + hint);
+	/** 验证救恩的满白与两种退出时序。 */
+	private static void checkSalvationVisualTimeline() {
+		var lock = com.summy.reliquary.effect.HolyLightTimeline.lockWhite(19, 20);
+		var full = com.summy.reliquary.effect.HolyLightTimeline.lockWhite(20, 20);
+		var drain = com.summy.reliquary.effect.HolyLightTimeline.interruptedWhite(2, lock);
+		boolean valid = lock < 1.0F && full == 1.0F && drain > 0.1F && drain < lock
+				&& com.summy.reliquary.effect.HolyLightTimeline.strikeWhite(0) == 1.0F
+				&& com.summy.reliquary.effect.HolyLightTimeline.strikeWhite(9) == 0.0F;
+		log("救恩白化：19 刻未满、20 刻全白、中断渐退、白化随落光消散 → " + valid);
 	}
 
 	/**
@@ -4094,9 +4062,6 @@ public final class ForgeDevCheck {
 						&& handler.findFirstCurio(SummyReliquary.HOLY_LIGHT.get()).isPresent())
 				.orElse(false);
 		// ③ 常量与配置
-		boolean constants = com.summy.reliquary.effect.HolyLightEffect.columnLingerTicks() == 3
-				&& com.summy.reliquary.effect.HolyLightEffect.columnParticlesPerPoint() == 2
-				&& com.summy.reliquary.effect.HolyLightEffect.burstRing() == 8;
 		boolean config = com.summy.reliquary.config.ReliquaryConfig.holyLightChancePercent() == 15
 				&& com.summy.reliquary.config.ReliquaryConfig.holyLightDamagePercent() == 150
 				&& com.summy.reliquary.config.ReliquaryConfig.holyMantleInvulnerableTicks() == 20;
@@ -4113,10 +4078,7 @@ public final class ForgeDevCheck {
 		log("圣光/斗篷门槛：无标记时圣光=" + lightLocked + "、斗篷=" + mantleLocked + "（应都 true）；"
 				+ "有标记时圣光=" + lightOk + "（应 true）");
 		log("加护栏位：格数=" + slots + "（应 2）、救恩+圣光同时佩戴=" + bothWorn + "（应 true）");
-		log("圣光常量：光柱=" + com.summy.reliquary.effect.HolyLightEffect.columnLingerTicks()
-				+ " tick（应 3）、每点=" + com.summy.reliquary.effect.HolyLightEffect.columnParticlesPerPoint()
-				+ " 颗（应 2）、爆发环=" + com.summy.reliquary.effect.HolyLightEffect.burstRing()
-				+ "（应 8）→ " + constants + "（应 true）；配置 15/150/20tick=" + config + "（应 true）");
+		log("圣光配置 15/150/20tick=" + config + "（应 true）");
 		log("已注册物品（含占位）：" + placeholders.length + " 件 → 缺失="
 				+ (missing.length() == 0 ? "无" : missing.toString()) + "（应为无）");
 	}
@@ -4222,7 +4184,6 @@ public final class ForgeDevCheck {
 							player.damageSources().playerAttack(player), 10.0F));
 			com.summy.reliquary.effect.HolyLightEffect.tickServer(server);
 			// 采样时不需要真的保留光柱（否则会堆积几百条）
-			com.summy.reliquary.effect.HolyLightEffect.clearColumns();
 		}
 		int hits = com.summy.reliquary.effect.HolyLightEffect.triggerCount() - before;
 		zombie.discard();
@@ -6115,10 +6076,10 @@ public final class ForgeDevCheck {
 			boolean config = Math.abs(verdictDefault - 4.0D) < 1.0E-6D
 					&& Math.abs(debtThresholdDefault - 1.0D) < 1.0E-6D
 					&& covenantEnabled && covenantChance == 15 && covenantPity == 10
-					&& "26".equals(protocol);
+					&& "27".equals(protocol);
 			if (!config) {
 				log(String.format("誓约配置诊断：裁决附伤=%.2f（应 4）、血债阈值=%.2f（应 1）、"
-								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 26）",
+								+ "野箱开关=%s、概率=%d（应 15）、保底=%d（应 10）、协议=%s（应 27）",
 						verdictDefault, debtThresholdDefault, covenantEnabled,
 						covenantChance, covenantPity, protocol));
 			}

@@ -14,6 +14,7 @@ uniform float Flash;
 uniform int View;
 uniform int Charging;
 uniform int Demon;
+uniform int Vertical;
 
 in vec2 screenUv;
 out vec4 fragColor;
@@ -111,7 +112,7 @@ vec4 beam(vec3 ro, vec3 rd, float depth, vec2 frame) {
       float nearShape = mix(0.68,1.0,smoothstep(2.3,11.0,distanceAlongView));
       r /= nearShape;
     }
-    float near = View==0 ? smoothstep(1.52,9.8,distanceAlongView)*mix(0.11,0.62,centre)
+    float near = View==0 ? smoothstep(1.52,8.1,distanceAlongView)*mix(0.13,0.76,centre)
         : (View==2 ? smoothstep(1.2,4.8,distanceAlongView)*mix(0.32,0.81,centre) : 1.0);
     float axial = smoothstep(0.0,0.35,z);
     if (demon) {
@@ -129,11 +130,11 @@ vec4 beam(vec3 ro, vec3 rd, float depth, vec2 frame) {
       float tongue = (1.0-smoothstep(0.04,0.22,abs(r-0.87)))
           *pow(0.5+0.5*sin(theta*5.0-phase*0.73+sin(z*0.58)),5.0);
       float halo = exp(-2.9*r*r)*(1.0-smoothstep(0.95,1.43,r));
-      vec3 red = vec3(0.73,0.024,0.034)*body*0.38 + vec3(1.0,0.50,0.21)*core*1.18
-          + vec3(1.0,0.27,0.098)*filament*0.85 + fire*tongue*0.68 + fire*halo*0.15;
+      vec3 red = vec3(0.87,0.035,0.046)*body*0.58 + vec3(1.0,0.57,0.26)*core*1.42
+          + vec3(1.0,0.27,0.098)*filament*0.85 + fire*tongue*0.88 + fire*halo*0.24;
       float density = near*axial*stepSize;
       light += red*density*0.95;
-      opticalDepth += body*density*1.17;
+      opticalDepth += body*density*1.52;
     } else {
       float endFade = min(front, mix(1.35,3.7,endLife));
       axial *= 1.0-smoothstep(front-endFade,front,z);
@@ -144,7 +145,7 @@ vec4 beam(vec3 ro, vec3 rd, float depth, vec2 frame) {
       if (View==0) core *= 0.34;
       if (View==2) core *= 0.60;
       float halo = exp(-4.1*r*r)*(1.0-smoothstep(1.02,1.40,r));
-      vec3 whiteGold = vec3(1.0,0.97,0.76)*core + gold*(0.25*shell + 0.61*filament + 0.14*halo);
+      vec3 whiteGold = vec3(1.0,0.97,0.76)*core + gold*(0.34*shell + 0.74*filament + 0.22*halo);
       light += whiteGold*near*axial*stepSize*0.89;
     }
     if (View==0) {
@@ -153,12 +154,12 @@ vec4 beam(vec3 ro, vec3 rd, float depth, vec2 frame) {
     }
   }
   // 沿轴观察时限制整束的叠加，亮纹和外缘仍保留独立对比度。
-  float cap = View==0 ? mix(0.14,0.45,centre) : (View==2 ? mix(0.17,0.43,centre) : 1.52);
+  float cap = View==0 ? mix(0.16,0.58,centre) : (View==2 ? mix(0.19,0.54,centre) : 1.85);
   float headroom = max(max(light.r,light.g),light.b);
-  float opacityLimit = View==0 ? mix(0.06,0.32,centre) : (View==2 ? 0.46 : 0.81);
+  float opacityLimit = View==0 ? mix(0.06,0.32,centre) : (View==2 ? 0.52 : 0.88);
   // 只增强第一人称束身外侧的光晕，随射线展开淡入并避开准星。
   vec3 haloColor = demon ? vec3(1.0,0.22,0.070) : vec3(1.0,0.79,0.44);
-  float halo = 0.32*centre*smoothstep(0.0,2.0,Age)*haloLight/(1.0+haloLight);
+  float halo = 0.49*centre*smoothstep(0.0,2.0,Age)*haloLight/(1.0+haloLight);
   return vec4((light * (cap/(cap+headroom)) + haloColor*halo) * intensity,
       (1.0-exp(-opticalDepth))*opacityLimit*intensity);
 }
@@ -298,10 +299,91 @@ vec3 launchLight(vec3 ro, vec3 rd, float depth, vec3 lateral, vec3 high) {
   return color*fade*spokes/(1.0+spokes)*Flash*(View==0 ? 0.24 : 0.83);
 }
 
+// 共用落光以场景深度裁切，模型白化由救恩独立结算。
+float spherePath(vec3 ray, float depth, float radius) {
+    float along = dot(ray, Origin);
+    float miss = dot(Origin - ray * along, Origin - ray * along);
+    if (miss >= radius * radius) return 0.0;
+    float halfChord = sqrt(radius * radius - miss);
+    return clamp((min(depth, along + halfChord) - max(0.05, along - halfChord)) / (2.0 * radius), 0.0, 1.0);
+}
+
+vec2 verticalLight(vec3 ray, float depth) {
+    float core = 0.0;
+    float fringe = 0.0;
+    if (Vertical == 1 || (Vertical == 3 && Age < 1.05)) {
+        float progress = clamp(Age, 0.0, 1.0);
+        float seed = Vertical == 1 ? smoothstep(0.05, 1.0, progress) : 1.0 - smoothstep(0.0, 1.05, Age);
+        float pin = Vertical == 1 ? smoothstep(0.18, 0.98, progress) : seed;
+        float aura = spherePath(ray, depth, 0.45);
+        fringe += aura*aura*seed*0.24 + spherePath(ray, depth, 0.16)*pin*0.52;
+        core += spherePath(ray, depth, 0.113)*pin*0.93;
+        if (Vertical == 1) {
+            for (int i = 0; i < 13; ++i) {
+                float index = float(i);
+                float y = (index + 0.5) * 2.0 / 13.0 - 1.0;
+                float angle = index * 2.399963 + 0.2;
+                float ring = sqrt(1.0 - y*y);
+                vec3 direction = vec3(ring*cos(angle), y, ring*sin(angle));
+                float delay = 0.37*fract(index*0.318);
+                float phase = clamp((progress-delay)/(1.0-delay), 0.0, 1.0);
+                float left = pow(1.0-phase, 1.25);
+                float lead = 0.135 + mix(0.85,1.90,fract(index*0.618))*left;
+                float tail = lead + mix(0.22,0.49,fract(index*0.478))*pow(left,0.65);
+                float gain = smoothstep(0.0,0.24,phase)*(1.0-smoothstep(0.70,1.0,phase));
+                float width = max(0.014, length(Origin)*0.003);
+                float line = streak(vec3(0), ray, depth, Origin+direction*lead, Origin+direction*tail, width)*gain;
+                core += line * 0.47;
+                fringe += line * 0.28;
+            }
+            return vec2(core, fringe);
+        }
+    }
+    float fall = 1.0 - pow(1.0-clamp(Age/0.9,0.0,1.0),1.7);
+    float tail = 1.0 - smoothstep(1.5, 8.6, Age);
+    float strength = mix(0.64, 1.0, fall)*tail;
+    float width = mix(0.62,1.0,smoothstep(0.0,1.2,Age))*mix(1.0,0.41,smoothstep(2.6,8.6,Age));
+    float end = BeamLength * fall;
+    vec2 span;
+    float scale = width * 1.32;
+    if (cylinder(vec3(0),ray,Radius*scale,end,span)) {
+        float t = 0.5*(span.x + min(span.y,depth));
+        float z = clamp(dot(ray*t-Origin,Axis),0.0,end);
+        float lower = 1.0-smoothstep(0.12,1.85,end-z);
+        float fold = 1.0+0.045*sin((BeamLength-z)*5.6-Age*1.35);
+        width *= (1.0+lower*0.42)*mix(0.81,1.0,smoothstep(0.0,4.4,z))*fold;
+        float shell = Radius*width;
+        float inner = 0.19*width;
+        if (cylinder(vec3(0),ray,shell,end,span)) {
+            fringe += clamp((min(span.y,depth)-span.x)/(shell*1.55),0.0,1.0)*strength*0.55;
+        }
+        if (cylinder(vec3(0),ray,inner,end,span)) {
+            core += clamp((min(span.y,depth)-span.x)/(inner*1.55),0.0,1.0)*strength*0.94;
+        }
+    }
+    float impact = smoothstep(0.37,1.05,Age)*(1.0-smoothstep(1.25,5.7,Age));
+    vec3 bottom = Origin+Axis*BeamLength;
+    if (depth < 1.0e5) {
+        vec3 surface = ray*depth-bottom;
+        float radial = length(surface.xz);
+        float onFloor = 1.0-smoothstep(0.02,0.38,abs(surface.y));
+        fringe += (1.0-smoothstep(0.15,1.07,radial))*impact*onFloor*0.30;
+        core += (1.0-smoothstep(0.37*width,0.59*width,radial))*impact*onFloor*0.87;
+    }
+    return vec2(core, fringe);
+}
+
 void main() {
     vec3 ray = normalize(unproject(0.0));
     float depth = texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), 0).r;
     float surface = depth < 1.0 ? max(0.0, dot(ray, unproject(depth))) : 1.0e6;
+    if (Vertical != 0) {
+        vec2 layers = clamp(verticalLight(ray, surface)*Flash, 0.0, 1.0);
+        vec3 color = vec3(1.0, 1.0, 0.995)*layers.x
+            + vec3(0.96, 0.987, 1.0)*layers.y*(1.0-layers.x);
+        fragColor = vec4(color, layers.x+layers.y*(1.0-layers.x));
+        return;
+    }
     surface = bodySurface(ray, surface);
     vec2 size = vec2(textureSize(SceneDepth, 0));
     vec2 frame = (screenUv * 2.0 - 1.0) * vec2(size.x / size.y, 1.0);
@@ -322,7 +404,7 @@ void main() {
         }
     }
     // 用发光量压低对应背景权重，避免亮天空和束芯直接相加后裁成整片白色。
-    vec3 emission = 1.0 - exp(-1.55 * light);
+    vec3 emission = 1.0 - exp(-1.78 * light);
     float brightest = max(max(emission.r, emission.g), emission.b);
     float coverage = brightest * (View == 0 ? 1.0 : 0.84);
     vec3 flame = opacity * vec3(0.39, 0.014, 0.026);

@@ -285,6 +285,7 @@ public class ThrownSpear extends AbstractArrow {
 		double radius = com.summy.reliquary.effect.Synergies.holyBurstRadius(caster);
 		double innerRadius = ReliquaryConfig.holyLightRadius();
 		float bonus = HolyLightEffect.rollSpearImpact(caster) ? damage * 0.5F : 0.0F;
+		if (bonus > 0.0F) com.summy.reliquary.effect.HolyLightVisuals.spearImpact(serverLevel, center);
 		float secondaryBonus = bonus * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
 		// 实体直击点可能属于龙的部件，因此主目标独立结算，再在范围内跳过父实体。
 		if (primary != null && Godhead.isAuraTarget(caster, primary)) {

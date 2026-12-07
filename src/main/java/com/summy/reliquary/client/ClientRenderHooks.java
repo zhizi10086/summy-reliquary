@@ -1,6 +1,7 @@
 package com.summy.reliquary.client;
 
 import com.summy.reliquary.net.HexSealCastMessage;
+import com.summy.reliquary.net.HolyLightMessage;
 import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.net.SacredVerdictBlastMessage;
 
@@ -43,6 +44,8 @@ public final class ClientRenderHooks {
 	 */
 	public static Runnable genesisActivationSink = () -> {
 	};
+
+	public static Consumer<HolyLightMessage> holyLightSink = message -> {};
 
 	private ClientRenderHooks() {
 	}
