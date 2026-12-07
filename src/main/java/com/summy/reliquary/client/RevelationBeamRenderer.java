@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.effect.HolyLightTimeline;
+import com.summy.reliquary.effect.VengefulSpirit;
 import com.summy.reliquary.effect.RevelationBeam.BeamKind;
 import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.config.ReliquaryClientConfig;
@@ -44,6 +45,7 @@ public final class RevelationBeamRenderer {
 	private static final double MOUTH_OFFSET = 0.80D;
 	private static final Map<Long, Beam> BEAMS = new HashMap<>();
 	private static ShaderInstance shader;
+	private static ShaderInstance spiritShader;
 	private static RenderTarget depth;
 	private static ClientLevel currentLevel;
 	private static Frame deferred;
@@ -54,6 +56,8 @@ public final class RevelationBeamRenderer {
 	static void registerShader(RegisterShadersEvent event) throws IOException {
 		event.registerShader(new ShaderInstance(event.getResourceProvider(), SummyReliquary.id("revelation_beam"),
 				DefaultVertexFormat.POSITION), loaded -> shader = loaded);
+		event.registerShader(new ShaderInstance(event.getResourceProvider(), SummyReliquary.id("vengeful_spirit"),
+				DefaultVertexFormat.POSITION), loaded -> spiritShader = loaded);
 	}
 
 	public static void receive(RevelationBeamMessage message) {
@@ -94,18 +98,17 @@ public final class RevelationBeamRenderer {
 			deferred = null;
 			if (frame != null && currentLevel == client.level) {
 				SalvationWhiteLayer.draw(client.getMainRenderTarget(), frame.entityProjection(), depth);
-				if (!frame.draws().isEmpty()) render(client.getMainRenderTarget(), frame);
+				if (!frame.draws().isEmpty() || !frame.flames().isEmpty()) render(client.getMainRenderTarget(), frame);
 			}
 			return;
 		}
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 		deferred = null;
 		changeLevel(client.level);
-		if (currentLevel == null || shader == null) return;
+		if (currentLevel == null || shader == null || SalvationWhiteLayer.inShadowPass()) return;
 		long tick = currentLevel.getGameTime();
 		BEAMS.values().removeIf(beam -> beam.endTick <= tick);
 		var columns = HolyLightClient.active(tick);
-		if (BEAMS.isEmpty() && columns.isEmpty() && !SalvationWhiteLayer.queued()) return;
 
 		float framePartial = event.getPartialTick();
 		double now = tick + framePartial;
@@ -154,10 +157,32 @@ public final class RevelationBeamRenderer {
 			draws.add(new Draw(top, new Vec3(0, -1, 0), (float) top.distanceTo(bottom), 0.41F,
 					column.age(), 0, BeamKind.HOLY, 1, false, gain, Vec3.ZERO, 0, area, column.mode()));
 		}
-		if (draws.isEmpty() && !SalvationWhiteLayer.queued()) return;
+		List<Flame> flames = spiritShader == null ? List.of() : collectFlames(clip, camera, framePartial);
+		if (draws.isEmpty() && flames.isEmpty() && !SalvationWhiteLayer.queued()) return;
 		// 保存云层绘制前的深度。云层之后合成时，实心地形仍能挡住光束。
 		copySceneDepth(client.getMainRenderTarget());
-		deferred = new Frame(new Matrix4f(RenderSystem.getProjectionMatrix()), new Matrix4f(clip).invert(), draws);
+		deferred = new Frame(new Matrix4f(RenderSystem.getProjectionMatrix()), new Matrix4f(clip).invert(), draws, flames);
+	}
+
+	private static List<Flame> collectFlames(Matrix4f clip, Vec3 camera, float partial) {
+		List<Flame> flames = new ArrayList<>();
+		long tick = currentLevel.getGameTime();
+		double rotation = VengefulSpirit.ringPhase(tick % 240L + partial);
+		for (var player : currentLevel.players()) {
+			float radius = ((VengefulSpirit.RangeState) player).summyReliquary$vengefulRadius();
+			if (radius <= 0 || !player.isAlive() || player.isSpectator()) continue;
+			Vec3 feet = player.getPosition(partial).subtract(camera);
+			// 六团火焰沿轨道移动，火舌以世界竖直方向燃烧。
+			for (int index = 0; index < VengefulSpirit.RING_POINTS; index++) {
+				double angle = rotation + Math.PI * 2 * index / VengefulSpirit.RING_POINTS;
+				Vec3 origin = feet.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+				Vector4f area = bounds(clip, origin.add(0, 0.46, 0), origin.add(0, 0.46, 0), 0.49F);
+				if (area == null) continue;
+				float seed = index + (player.getId() & 31) * 0.29F;
+				flames.add(new Flame(origin, (float) ((tick & 0xFFFFF) + (double) partial), index, seed, area));
+			}
+		}
+		return flames;
 	}
 
 	private static float flashGain(double distance) {
@@ -244,20 +269,22 @@ public final class RevelationBeamRenderer {
 				shader.safeGetUniform("BodyHeight").set(draw.height());
 				shader.safeGetUniform("Vertical").set(draw.vertical());
 				shader.safeGetUniform("Demon").set(draw.kind() == BeamKind.DEMON_FLAME ? 1 : 0);
-				shader.apply();
-				RenderSystem.enableBlend();
-				RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-				RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
-				var buffer = Tesselator.getInstance().getBuilder();
-				buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-				Vector4f a = draw.area();
-				buffer.vertex(a.x, a.y, 0).endVertex();
-				buffer.vertex(a.z, a.y, 0).endVertex();
-				buffer.vertex(a.z, a.w, 0).endVertex();
-				buffer.vertex(a.x, a.w, 0).endVertex();
-				BufferUploader.draw(buffer.end());
+				drawQuad(shader, draw.area());
+			}
+			if (!frame.flames().isEmpty()) {
+				spiritShader.setSampler("SceneDepth", depth.getDepthTextureId());
+				spiritShader.safeGetUniform("InverseClip").set(frame.inverseClip());
+				for (Flame flame : frame.flames()) {
+					Vec3 origin = flame.origin();
+					spiritShader.safeGetUniform("Origin").set((float) origin.x, (float) origin.y, (float) origin.z);
+					spiritShader.safeGetUniform("Tick").set(flame.tick());
+					spiritShader.safeGetUniform("Spirit").set((float) flame.index());
+					spiritShader.safeGetUniform("Seed").set(flame.seed());
+					drawQuad(spiritShader, flame.area());
+				}
 			}
 		} finally {
+			if (!frame.flames().isEmpty()) spiritShader.clear();
 			shader.clear();
 			GlStateManager._glUseProgram(program);
 			GL20.glBlendEquationSeparate(equationRgb, equationAlpha);
@@ -273,8 +300,24 @@ public final class RevelationBeamRenderer {
 		}
 	}
 
-	// Forge ???????????????????
-	private record Frame(Matrix4f entityProjection, Matrix4f inverseClip, List<Draw> draws) {}
+	// 在屏幕投影覆盖的矩形内绘制程序化特效。
+	private static void drawQuad(ShaderInstance material, Vector4f area) {
+		material.apply();
+		RenderSystem.enableBlend();
+		RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+		RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+		var buffer = Tesselator.getInstance().getBuilder();
+		buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+		buffer.vertex(area.x, area.y, 0).endVertex();
+		buffer.vertex(area.z, area.y, 0).endVertex();
+		buffer.vertex(area.z, area.w, 0).endVertex();
+		buffer.vertex(area.x, area.w, 0).endVertex();
+		BufferUploader.draw(buffer.end());
+	}
+
+	private record Frame(Matrix4f entityProjection, Matrix4f inverseClip, List<Draw> draws, List<Flame> flames) {}
+
+	private record Flame(Vec3 origin, float tick, int index, float seed, Vector4f area) {}
 
 	private record Draw(Vec3 origin, Vec3 axis, float length, float radius, float age, float remaining,
 			BeamKind kind, int view, boolean charging, float flash, Vec3 feet, float height, Vector4f area, int vertical) {}

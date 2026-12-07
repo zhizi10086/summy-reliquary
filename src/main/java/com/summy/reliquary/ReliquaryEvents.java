@@ -182,7 +182,9 @@ public final class ReliquaryEvents {
 		com.summy.reliquary.effect.DamagePools.tickPlayer(player);
 		HardcoreRevivalState.tick(player);
 		DemonShadow.tick(player);
-		if (HardcoreRevivalCompat.isKnockedOut(player)) {
+		boolean knockedOut = HardcoreRevivalCompat.isKnockedOut(player);
+		com.summy.reliquary.effect.VengefulSpirit.updateRange(player, knockedOut);
+		if (knockedOut) {
 			return;
 		}
 		// 无敌帧窗口（1.6.5）：Fabric 侧在 tick 末尾把窗口钳到"有效窗口 + 10"
@@ -193,8 +195,6 @@ public final class ReliquaryEvents {
 		if (player.tickCount % 100 == 0) {
 			com.summy.reliquary.effect.CombatTuning.flushLog(player);
 		}
-		// 复仇之魂（1.6.3）：范围圈每 tick 一批火焰粒子（逆时针、与救恩反相）；伤害仍是每秒结算
-		com.summy.reliquary.effect.VengefulSpirit.tickRing(player);
 		// 防火（1.6.7 恶魔线 / 1.8.5 扩到神性）：保持"不着火"，连同步位一起压掉
 		keepNotOnFire(player);
 		// 亚巴顿（1.6.8）：恶魔光环每 tick 结算 + 球内黑烟；顺带清理过期的无敌记录

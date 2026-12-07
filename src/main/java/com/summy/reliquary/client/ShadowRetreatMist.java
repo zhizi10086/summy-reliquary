@@ -72,7 +72,7 @@ final class ShadowRetreatMist {
 			emitting = true;
 			origin = target.position();
 		} else if (emitting) {
-			// 只给正常回隐保留余雾，刺刀自身的隐身状态不会误触发消散动画。
+			// 完成撤离后保留余雾。目标失效则立即清除。
 			if (((DemonShadow.State) player).summyReliquary$finishedRetreatTarget() != anchor.getId()) {
 				clear();
 				return;
