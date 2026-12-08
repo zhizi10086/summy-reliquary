@@ -1,0 +1,54 @@
+{
+  "vertex": "summy-reliquary:weapon_burst",
+  "fragment": "summy-reliquary:weapon_burst",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "SceneDepth"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "InverseClip",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Center",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Normal",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Timing",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Effect",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
+    }
+  ]
+}

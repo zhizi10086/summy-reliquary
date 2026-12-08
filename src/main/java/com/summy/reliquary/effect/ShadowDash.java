@@ -2,6 +2,7 @@ package com.summy.reliquary.effect;
 
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.net.WeaponBurstMessage;
 import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleTypes;
@@ -298,6 +299,8 @@ public final class ShadowDash {
 		ServerLevel level = player.serverLevel();
 		// 1.7.10：佩戴亚巴顿时强力斩击半径 +2（配置项）
 		double radius = Synergies.shadowDashHeavyRadius(player);
+		WeaponBurstMessage.broadcast(player, WeaponBurstMessage.Kind.SHADOW_FINISHER,
+				player.position(), radius, Vec3.ZERO);
 		for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
 				player.getBoundingBox().inflate(radius), entity -> Godhead.isAuraTarget(player, entity))) {
 			if (target.distanceTo(player) > radius) {
@@ -313,19 +316,11 @@ public final class ShadowDash {
 					ShadowStrikes.endSlash(previous);
 				}
 			}
-			level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-					target.getX(), target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
-					1, 0.0D, 0.0D, 0.0D, 0.0D);
 		}
 		level.playSound(null, player.getX(), player.getY(), player.getZ(),
 				SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, 0.8F);
-		// 1.7.6：暗影爆发（纯表现）—— 施法音 + 两圈灵魂火 + 黑烟，刻意不加白色爆炸
 		level.playSound(null, player.getX(), player.getY(), player.getZ(),
 				SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 1.0F, 0.7F);
-		soulRing(level, player, radius, 32);
-		soulRing(level, player, Math.max(1.0D, radius - 0.8D), 24);
-		level.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY() + 0.3D, player.getZ(),
-				36, radius * 0.8D, 0.3D, radius * 0.8D, 0.05D);
 		// 1.8.4：斩击轨迹收口 —— 从上一节点连到玩家（强力斩击释放点）
 		// 未标记任何目标时游标仍停在起点，于是自然退化为「起点 → 玩家」的一段直线
 		connectLine(level, state, new Vec3(player.getX(), player.getY() + 1.0D, player.getZ()));
@@ -374,17 +369,6 @@ public final class ShadowDash {
 		}
 	}
 
-	/** 在玩家周围沿一个圆环逐点发灵魂火（像爆发一样贴在半径上） */
-	private static void soulRing(ServerLevel level, ServerPlayer player, double radius, int points) {
-		for (int index = 0; index < points; index++) {
-			double angle = Math.PI * 2.0D * index / points;
-			level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-					player.getX() + Math.cos(angle) * radius,
-					player.getY() + 0.25D,
-					player.getZ() + Math.sin(angle) * radius,
-					1, 0.0D, 0.0D, 0.0D, 0.01D);
-		}
-	}
 
 	/** 收尾：关加速、解除无敌（从 ACTIVE 移除由调用方做）、写冷却 */
 	private static void finish(ServerPlayer player, State state) {

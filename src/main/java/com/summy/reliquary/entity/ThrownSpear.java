@@ -6,7 +6,8 @@ import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.Godhead;
 import com.summy.reliquary.effect.HolyLightEffect;
 import com.summy.reliquary.effect.RevelationBeam;
-import net.minecraft.core.particles.ParticleTypes;
+import com.summy.reliquary.net.WeaponBurstMessage;
+import com.summy.reliquary.net.WeaponBurstMessage.Kind;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -169,6 +170,7 @@ public class ThrownSpear extends AbstractArrow {
 	protected void onHitEntity(EntityHitResult result) {
 		Entity target = result.getEntity();
 		Vec3 impact = entityImpact != null ? entityImpact : result.getLocation();
+		Vec3 facing = getDeltaMovement().normalize().scale(-1);
 		Entity recipient = target instanceof EnderDragonPart part ? part.getParent() : target;
 		LivingEntity primary = recipient instanceof LivingEntity living ? living : null;
 		Entity owner = getOwner();
@@ -208,7 +210,7 @@ public class ThrownSpear extends AbstractArrow {
 		recordImpact(result.getLocation());
 		markLanded();
 		playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
-		holyBurst(impact, primary);
+		holyBurst(impact, primary, Kind.SPEAR_ENTITY, facing);
 	}
 
 	@Override
@@ -217,7 +219,8 @@ public class ThrownSpear extends AbstractArrow {
 		recordImpact(result.getLocation());
 		markLanded();
 		playSound(SoundEvents.TRIDENT_HIT_GROUND, 1.0F, 1.0F);
-		holyBurst(result.getLocation(), null);
+		holyBurst(result.getLocation(), null, Kind.SPEAR_SURFACE,
+				Vec3.atLowerCornerOf(result.getDirection().getNormal()));
 	}
 
 	/**
@@ -267,10 +270,9 @@ public class ThrownSpear extends AbstractArrow {
 	}
 
 	/**
-	 * 落点圣光爆发（1.7.9）：白色爆发粒子 + 中心光点 + 爆炸音效，
-	 * 并对半径内与神性光环同口径的敌人各打一次圣光真伤。
+	 * 在首次接触点播放撞闪，并结算爆发和独立的概率圣光。
 	 */
-	private void holyBurst(Vec3 center, LivingEntity primary) {
+	private void holyBurst(Vec3 center, LivingEntity primary, Kind kind, Vec3 normal) {
 		if (burstDone || center == null) {
 			return;
 		}
@@ -278,11 +280,8 @@ public class ThrownSpear extends AbstractArrow {
 		if (!(level() instanceof ServerLevel serverLevel) || !(getOwner() instanceof ServerPlayer caster)) {
 			return;
 		}
-		// 表现：白色爆发（EXPLOSION）+ 中心光点（END_ROD）+ 爆炸音效
-		serverLevel.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 0.2D, center.z, 1,
-				0.0D, 0.0D, 0.0D, 0.0D);
-		serverLevel.sendParticles(ParticleTypes.END_ROD, center.x, center.y + 0.5D, center.z, 24,
-				0.35D, 0.35D, 0.35D, 0.05D);
+		double radius = com.summy.reliquary.effect.Synergies.holyBurstRadius(caster);
+		WeaponBurstMessage.broadcast(caster, kind, center, radius, normal);
 		serverLevel.playSound(null, center.x, center.y, center.z, SoundEvents.GENERIC_EXPLODE,
 				SoundSource.PLAYERS, 1.0F, 1.2F);
 		// 1.7.10 联动：佩戴神性时 伤害 +2、半径 +1（取值统一走 Synergies）
@@ -290,7 +289,6 @@ public class ThrownSpear extends AbstractArrow {
 		if (damage <= 0.0F) {
 			return;
 		}
-		double radius = com.summy.reliquary.effect.Synergies.holyBurstRadius(caster);
 		double innerRadius = ReliquaryConfig.holyLightRadius();
 		float bonus = HolyLightEffect.rollSpearImpact(caster) ? damage * 0.5F : 0.0F;
 		if (bonus > 0.0F) com.summy.reliquary.effect.HolyLightVisuals.spearImpact(serverLevel, center);
@@ -331,7 +329,7 @@ public class ThrownSpear extends AbstractArrow {
 
 	/** 自检用：直接触发一次落点圣光爆发 */
 	public void burstForTest(Vec3 center) {
-		holyBurst(center, null);
+		holyBurst(center, null, Kind.SPEAR_SURFACE, new Vec3(0, 1, 0));
 	}
 
 	/** 自检用：是否已经落地 */

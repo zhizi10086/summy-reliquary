@@ -18,7 +18,7 @@ out vec4 fragColor;
 
 const vec3 gold = vec3(1.0, 0.73, 0.29);
 const vec3 ivory = vec3(1.0, 0.93, 0.72);
-const float rimHalfDepth = .045;
+const float rimHalfDepth = .025;
 const float rimHalfWidth = .016;
 const float rayFar = 1.0e20;
 const vec2 emptySpan = vec2(rayFar, -rayFar);

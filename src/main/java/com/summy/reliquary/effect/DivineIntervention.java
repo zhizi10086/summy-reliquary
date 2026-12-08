@@ -68,7 +68,6 @@ public final class DivineIntervention {
 		double distance = ReliquaryConfig.divineInterventionBarrierDistance();
 		Vec3 center = new Vec3(player.getX(), player.getY() + player.getBbHeight() / 2.0D, player.getZ())
 				.add(normal.scale(distance));
-		removeOwnerBarrier(player.getUUID());
 		ServerLevel level = player.serverLevel();
 		long start = level.getGameTime();
 		DivineBarrierShape shape = new DivineBarrierShape(center, normal, right, up,

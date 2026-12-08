@@ -1,6 +1,7 @@
 package com.summy.reliquary.client;
 
 import com.summy.reliquary.net.DivineBarrierMessage;
+import com.summy.reliquary.net.WeaponBurstMessage;
 import com.summy.reliquary.net.HexSealCastMessage;
 import com.summy.reliquary.net.HolyLightMessage;
 import com.summy.reliquary.net.RevelationBeamMessage;
@@ -48,6 +49,7 @@ public final class ClientRenderHooks {
 
 	public static Consumer<HolyLightMessage> holyLightSink = message -> {};
 
+	public static Consumer<WeaponBurstMessage> weaponBurstSink = message -> {};
 	public static Consumer<DivineBarrierMessage> divineBarrierSink = message -> {};
 
 	private ClientRenderHooks() {
