@@ -5441,9 +5441,6 @@ public final class ForgeDevCheck {
 			int seedScansAfterFirst = com.summy.reliquary.effect.DivineIntervention
 					.projectileSeedScanCountForTest();
 			boolean firstSeedOnly = seedScansAfterFirst == seedScansBefore + 1;
-			boolean reactivated = com.summy.reliquary.effect.DivineIntervention.activate(player)
-					&& com.summy.reliquary.effect.DivineIntervention.projectileSeedScanCountForTest()
-							== seedScansAfterFirst;
 
 			net.minecraft.world.entity.projectile.Arrow hostileFastArrow =
 					new net.minecraft.world.entity.projectile.Arrow(projectileLevel,
@@ -5536,6 +5533,17 @@ public final class ForgeDevCheck {
 					&& baselineLanded && boostedLanded
 					&& Math.abs(baselineHealthLoss - 10.0F) < 1.0E-3F
 					&& Math.abs(boostedHealthLoss - expectedOneBoost) < 1.0E-3F;
+			boolean reactivated = com.summy.reliquary.effect.DivineIntervention.activate(player)
+					&& com.summy.reliquary.effect.DivineIntervention.projectileSeedScanCountForTest()
+							== seedScansAfterFirst;
+			boolean twoBarriersCoexist = com.summy.reliquary.effect.DivineIntervention.barrierCount() == 2;
+			com.summy.reliquary.effect.DivineIntervention.tickServer(player.getServer());
+			boolean eachBarrierBoostsOnce = friendlyFastArrow.getPersistentData().getInt(
+					com.summy.reliquary.effect.DivineIntervention.PROJECTILE_BOOST_TAG) == 2;
+			com.summy.reliquary.effect.DivineIntervention.tickServer(player.getServer());
+			eachBarrierBoostsOnce &= friendlyFastArrow.getPersistentData().getInt(
+					com.summy.reliquary.effect.DivineIntervention.PROJECTILE_BOOST_TAG) == 2;
+
 			int indexedAfterHit = com.summy.reliquary.effect.DivineIntervention
 					.indexedProjectileCountForTest(projectileLevel);
 			com.summy.reliquary.effect.DivineIntervention.onProjectileLeave(
@@ -5552,9 +5560,11 @@ public final class ForgeDevCheck {
 			friendlyFastArrow.discard();
 			com.summy.reliquary.effect.DivineIntervention.forget(player);
 			boolean indexReleased = com.summy.reliquary.effect.DivineIntervention
-					.indexedProjectileCountForTest(projectileLevel) == 0;
+					.indexedProjectileCountForTest(projectileLevel) == 0
+					&& com.summy.reliquary.effect.DivineIntervention.barrierCount() == 0;
 			boolean projectileIndexOk = noBarrierSkipsSeedScan && noBarrierFastArrowSurvives
-					&& firstSeedOnly && reactivated && indexedBeforeTick >= 2
+					&& firstSeedOnly && reactivated && twoBarriersCoexist && eachBarrierBoostsOnce
+					&& indexedBeforeTick >= 2
 					&& fastHostileBlocked && fastFriendlyBoosted && boostDeduplicated
 					&& divineProjectileDamageOk
 					&& leaveRemoved && reconcileRuns && indexReleased;

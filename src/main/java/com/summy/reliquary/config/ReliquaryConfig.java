@@ -1678,7 +1678,7 @@ public final class ReliquaryConfig {
 				.defineInRange("barrier_height", 4.25D, 0.5D, 32.0D);
 		DIVINE_INTERVENTION_BARRIER_SECONDS = builder.comment("屏障持续时间（秒）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_seconds")
-				.defineInRange("barrier_seconds", 15, 1, 600);
+				.defineInRange("barrier_seconds", 25, 1, 600);
 		DIVINE_INTERVENTION_REFLECT_PERCENT = builder.comment("反伤比例（减伤后、吸收前伤害的 %）")
 				.translation("config.summy_reliquary.option.divine_intervention.reflect_percent")
 				.defineInRange("reflect_percent", 50.0D, 0.0D, 1000.0D);
@@ -2076,7 +2076,7 @@ public final class ReliquaryConfig {
 	}
 
 	public static int divineInterventionBarrierTicks() {
-		return Math.max(1, intOr(DIVINE_INTERVENTION_BARRIER_SECONDS, 15)) * 20;
+		return Math.max(1, intOr(DIVINE_INTERVENTION_BARRIER_SECONDS, 25)) * 20;
 	}
 
 	public static double divineInterventionProjectileDamagePercent() {

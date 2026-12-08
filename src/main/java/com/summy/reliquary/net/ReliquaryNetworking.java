@@ -30,7 +30,7 @@ public final class ReliquaryNetworking {
 	// 19：玩家状态包新增誓约五件取得位图，客户端据此控制补铸配方的 JEI 可见性
 	// 20：同步独立的暗影隐身和撤离圈目标。
 	// 23：新增神圣裁决爆炸视觉消息。
-	private static final String VERSION = "30";
+	private static final String VERSION = "31";
 
 	public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			SummyReliquary.id("main"),
@@ -159,6 +159,11 @@ public final class ReliquaryNetworking {
 				.decoder(DivineBarrierMessage::decode)
 				.consumerMainThread(DivineBarrierMessage::handle)
 				.add();
+		CHANNEL.messageBuilder(WeaponBurstMessage.class, 17, NetworkDirection.PLAY_TO_CLIENT)
+				.encoder(WeaponBurstMessage::encode)
+				.decoder(WeaponBurstMessage::new)
+				.consumerMainThread(WeaponBurstMessage::handle)
+				.add();
 	}
 
 	/** 客户端调用：请求切换邦邦女仆状态 */
@@ -281,6 +286,12 @@ public final class ReliquaryNetworking {
 
 	/** 服务端调用：把光柱广播给能看到它的玩家 */
 	public static void sendHolyLight(net.minecraft.server.level.ServerPlayer player, HolyLightMessage message) {
+		if (player.connection != null) {
+			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
+		}
+	}
+
+	public static void sendWeaponBurst(net.minecraft.server.level.ServerPlayer player, WeaponBurstMessage message) {
 		if (player.connection != null) {
 			CHANNEL.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
 		}

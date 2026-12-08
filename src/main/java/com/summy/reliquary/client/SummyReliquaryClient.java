@@ -113,6 +113,7 @@ public final class SummyReliquaryClient {
 			SacredVerdictBlastRenderer.registerShader(event);
 			HexSealCastRenderer.registerShaders(event);
 			DivineBarrierRenderer.registerShader(event);
+			WeaponBurstRenderer.registerShader(event);
 			RevelationBeamRenderer.registerShader(event);
 			WorldEffectDepth.registerShader(event);
 			RangeRingRenderer.registerShader(event);
@@ -136,6 +137,7 @@ public final class SummyReliquaryClient {
 			ClientRenderHooks.verdictBlastSink = SacredVerdictBlastRenderer::receive;
 			ClientRenderHooks.hexSealCastSink = HexSealCastRenderer::receive;
 			ClientRenderHooks.divineBarrierSink = DivineBarrierRenderer::receive;
+			ClientRenderHooks.weaponBurstSink = WeaponBurstRenderer::receive;
 			// 恶魔交易签约：播一次"不死图腾动画"，但贴图换成五芒星（1.5.9）
 			ClientRenderHooks.itemActivationSink = () -> Minecraft.getInstance().gameRenderer
 					.displayItemActivation(new net.minecraft.world.item.ItemStack(
