@@ -80,16 +80,29 @@ public final class ReliquaryClientConfig {
 		}
 
 		public Palette renderPalette(boolean enabled, int mainColor, int accentColor) {
-			// 默认色对代表原特效，保留其原生色阶和混合方式。
-			boolean recolor = enabled && (mainColor != rgb(main) || accentColor != rgb(accent));
-			return new Palette(recolor, mainColor, accentColor);
+			int originalMain = rgb(main);
+			int originalAccent = rgb(accent);
+			boolean recolor = enabled && (mainColor != originalMain || accentColor != originalAccent);
+			return new Palette(recolor, mainColor, accentColor, originalMain, originalAccent);
 		}
 	}
 
 	private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 	private static final Map<Effect, Colors> COLORS = new EnumMap<>(Effect.class);
 
-	public record Palette(boolean enabled, int main, int accent) {
+	public record Palette(boolean enabled, int main, int accent, int originalMain, int originalAccent) {
+		public float strength() {
+			int delta = Math.max(maxChannelDistance(main, originalMain), maxChannelDistance(accent, originalAccent));
+			float t = Math.min(delta / 128F, 1F);
+			return t * t * (3F - 2F * t);
+		}
+
+		private static int maxChannelDistance(int color, int original) {
+			int red = Math.abs((color >> 16 & 255) - (original >> 16 & 255));
+			int green = Math.abs((color >> 8 & 255) - (original >> 8 & 255));
+			int blue = Math.abs((color & 255) - (original & 255));
+			return Math.max(red, Math.max(green, blue));
+		}
 	}
 
 	private record Colors(ForgeConfigSpec.BooleanValue enabled, ForgeConfigSpec.ConfigValue<String> main,

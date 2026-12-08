@@ -272,20 +272,19 @@ public final class SacredVerdictBlastRenderer {
 				shader.safeGetUniform("Seed").set(effect.seed());
 				shader.safeGetUniform("HotGain").set(effect.hotGain());
 				shader.safeGetUniform("ShellGain").set(effect.shellGain());
-				applyBlend(Math.max(0.0, center.length() - effect.radius()));
-				var buffer = Tesselator.getInstance().getBuilder();
-				buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-				quad(buffer, effect.area(), -2.0F, 255, 255, 255);
-				BufferUploader.draw(buffer.end());
+				boolean recolor = EffectPalette.bind(shader, Effect.SACRED_VERDICT,
+						Math.max(0.0, center.length() - effect.radius()));
+				EffectPalette.drawScreenLight(shader, recolor, () -> {
+					var buffer = Tesselator.getInstance().getBuilder();
+					buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+					quad(buffer, effect.area(), -2.0F, 255, 255, 255);
+					BufferUploader.draw(buffer.end());
+				});
 			}
 			if (!frame.sparks().isEmpty()) {
-				applyBlend(0); // 每个光粒在着色器内从深度计算距离。
-				var buffer = Tesselator.getInstance().getBuilder();
-				buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-				for (SparkDraw spark : frame.sparks()) {
-					quad(buffer, spark.area(), spark.depth(), spark.heat(), spark.flicker(), spark.opacity());
-				}
-				BufferUploader.draw(buffer.end());
+				// 每个光粒在着色器内从深度计算距离。
+				boolean recolor = EffectPalette.bind(shader, Effect.SACRED_VERDICT, 0);
+				EffectPalette.drawScreenLight(shader, recolor, () -> drawSparks(frame.sparks()));
 			}
 		} finally {
 			shader.clear();
@@ -305,16 +304,6 @@ public final class SacredVerdictBlastRenderer {
 		}
 	}
 
-	private static void applyBlend(double distance) {
-		boolean colored = EffectPalette.bind(shader, Effect.SACRED_VERDICT, distance);
-		shader.apply();
-		// 逐通道提亮场景，保留目标的 Alpha。
-		RenderSystem.enableBlend();
-		RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-		RenderSystem.blendFuncSeparate(GL11.GL_ONE,
-				colored ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
-	}
-
 	static void quad(com.mojang.blaze3d.vertex.BufferBuilder buffer, Vector4f area, float depth,
 			int heat, int flicker, int opacity) {
 		buffer.vertex(area.x, area.y, depth).uv(-2.5F, -2.5F).color(heat, flicker, 0, opacity).endVertex();
@@ -326,10 +315,13 @@ public final class SacredVerdictBlastRenderer {
 	private static final List<Spark> PREVIEW_SPARKS = makeSparks(23);
 
 	static void previewSparks(float age, Vec3 center, float radius, Matrix4f clip, Matrix4f projection,
-			RenderTarget scene) {
+			RenderTarget scene, ShaderInstance shader, boolean recolor) {
 		List<SparkDraw> draws = new ArrayList<>();
 		collectSparks(new Blast(center, radius, 0, 1, 23, PREVIEW_SPARKS), age, center, clip, projection, scene, draws);
-		if (draws.isEmpty()) return;
+		if (!draws.isEmpty()) EffectPalette.drawScreenLight(shader, recolor, () -> drawSparks(draws));
+	}
+
+	private static void drawSparks(List<SparkDraw> draws) {
 		var mesh = Tesselator.getInstance().getBuilder();
 		mesh.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 		for (SparkDraw spark : draws) {

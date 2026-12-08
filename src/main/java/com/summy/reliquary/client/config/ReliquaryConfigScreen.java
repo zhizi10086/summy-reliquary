@@ -994,13 +994,6 @@ public final class ReliquaryConfigScreen extends Screen {
 		boolean custom = !previewOriginal && Boolean.TRUE.equals(displayValue(colorEntries.get(0)));
 		var colors = previewEffect.renderPalette(custom, previewColor(colorEntries.get(1), custom),
 				previewColor(colorEntries.get(2), custom));
-		var mode = ReliquaryClientConfig.nearLightMode();
-		for (var draft : drafts.entrySet()) {
-			if (draft.getKey().path().equals(List.of("effects", "near_light_mode"))
-					&& draft.getValue().value() instanceof String key) {
-				mode = ReliquaryClientConfig.NearLightMode.fromKey(key);
-			}
-		}
 		float tick = previewTick;
 		if (tick >= EffectPreviewRenderer.duration(previewEffect)) {
 			// 播完停在辨色清楚的一帧，便于继续调色。
@@ -1013,7 +1006,7 @@ public final class ReliquaryConfigScreen extends Screen {
 			};
 		}
 		if (!effectPreview.render(graphics, previewX, y, previewWidth, previewHeight,
-				previewEffect, tick, colors, previewLight, mode)) {
+				previewEffect, tick, colors, previewLight)) {
 			graphics.fill(previewX, y, previewX + previewWidth, y + previewHeight, BACKGROUND);
 			graphics.drawCenteredString(font, tr("palette_preview_unavailable"), previewX + previewWidth / 2,
 					y + previewHeight / 2, MUTED);

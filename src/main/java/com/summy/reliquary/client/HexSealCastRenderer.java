@@ -255,12 +255,7 @@ public final class HexSealCastRenderer {
 					shader.setSampler("SceneDepth", snapshot.getDepthTextureId());
 					boolean colored = EffectPalette.bind(shader, Effect.HEX_SEAL, 0);
 					shader.safeGetUniform("Pass").set(0);
-					shader.apply();
-					RenderSystem.enableBlend();
-					RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-					RenderSystem.blendFuncSeparate(GL11.GL_ONE,
-							colored ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
-					submit(frame.light());
+					EffectPalette.drawScreenLight(shader, colored, () -> submit(frame.light()));
 				}
 			} finally {
 				RenderSystem.colorMask(color.get(0) != 0, color.get(1) != 0, color.get(2) != 0, color.get(3) != 0);

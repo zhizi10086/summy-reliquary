@@ -10,7 +10,6 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
-import com.summy.reliquary.config.ReliquaryClientConfig.NearLightMode;
 import com.summy.reliquary.config.ReliquaryClientConfig.Palette;
 import com.summy.reliquary.effect.DivineBarrierShape;
 import com.summy.reliquary.effect.HolyLightTimeline;
@@ -67,7 +66,7 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 	}
 
 	public boolean render(GuiGraphics graphics, int x, int y, int w, int h, Effect effect, float tick,
-			Palette palette, boolean light, NearLightMode mode) {
+			Palette palette, boolean light) {
 		ShaderInstance terrain = RangeRingRenderer.previewShader();
 		ShaderInstance material = switch (effect) {
 			case SACRED_VERDICT -> SacredVerdictBlastRenderer.previewShader();
@@ -109,17 +108,13 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 			RenderSystem.depthMask(false);
 			material.setSampler("SceneDepth", scene.getDepthTextureId());
 			material.safeGetUniform("InverseClip").set(new Matrix4f(clip).invert());
-			float protection = switch (effect) {
-				case SACRED_VERDICT, HEX_SEAL, RETREAT_MIST, SALVATION -> mode.dimmed() ? 1F : 0F;
-				default -> EffectPalette.nearProtection(mode, distance);
-			};
-			EffectPalette.bind(material, palette, protection);
+			EffectPalette.bind(material, palette, 0F);
 			switch (effect) {
-				case SACRED_VERDICT -> verdict(material, tick, feet.add(0, 1.1, 0), clip, projection, palette, mode);
+				case SACRED_VERDICT -> verdict(material, tick, feet.add(0, 1.1, 0), clip, projection, palette);
 				case DIVINE_BARRIER -> barrier(material, tick, feet);
-				case REVELATION, DEMON_FLAME -> beam(material, tick, feet, effect == Effect.DEMON_FLAME, mode);
-				case HOLY_LIGHT -> column(material, tick, feet, false, mode);
-				case SALVATION -> salvation(material, terrain, clip, tick, feet, palette, mode, protection);
+				case REVELATION, DEMON_FLAME -> beam(material, tick, feet, effect == Effect.DEMON_FLAME);
+				case HOLY_LIGHT -> column(material, tick, feet, false);
+				case SALVATION -> salvation(material, terrain, clip, tick, feet, palette);
 				case HEX_SEAL -> hex(material, clip, tick, feet, palette);
 				case RETREAT_MIST -> retreat(terrain, clip, feet, tick);
 				case VENGEFUL_SPIRIT -> spirits(material, feet, tick);
@@ -192,25 +187,27 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 	}
 
 	private void verdict(ShaderInstance shader, float tick, Vec3 center, Matrix4f clip, Matrix4f projection,
-			Palette palette, NearLightMode mode) {
+			Palette palette) {
 		float age = tick < 5 ? tick - 5 : 1.19F + (tick - 5) * .6F;
-		float gain = mode == NearLightMode.DIMMED ? .65F : 1F;
 		vector(shader, "Center", center);
 		vector(shader, "Right", RIGHT);
 		vector(shader, "Up", new Vec3(0, Math.cos(.18), -Math.sin(.18)));
 		shader.safeGetUniform("Radius").set(VERDICT_RADIUS);
 		shader.safeGetUniform("Age").set(age);
 		shader.safeGetUniform("Seed").set(23);
-		shader.safeGetUniform("HotGain").set(age < 0 ? 0F : gain);
-		shader.safeGetUniform("ShellGain").set(age < 0 ? 0F : .24F + .76F * gain);
-		shader.apply();
-		blend(GL11.GL_ONE, palette.enabled() ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR);
+		shader.safeGetUniform("HotGain").set(age < 0 ? 0F : 1F);
+		shader.safeGetUniform("ShellGain").set(age < 0 ? 0F : 1F);
 		if (age < 9.75F) {
-			BufferBuilder mesh = begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-			SacredVerdictBlastRenderer.quad(mesh, SCREEN, -2, 255, 255, 255);
-			finish(mesh);
+			EffectPalette.drawScreenLight(shader, palette.enabled(), () -> {
+				BufferBuilder mesh = begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+				SacredVerdictBlastRenderer.quad(mesh, SCREEN, -2, 255, 255, 255);
+				finish(mesh);
+			});
 		}
-		if (age > 4.3F) SacredVerdictBlastRenderer.previewSparks(age, center, VERDICT_RADIUS, clip, projection, scene);
+		if (age > 4.3F) {
+			SacredVerdictBlastRenderer.previewSparks(age, center, VERDICT_RADIUS, clip, projection, scene,
+					shader, palette.enabled());
+		}
 	}
 
 	private static void barrier(ShaderInstance shader, float tick, Vec3 feet) {
@@ -230,20 +227,18 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 		RevelationBeamRenderer.drawQuad(shader, SCREEN);
 	}
 
-	private static void beam(ShaderInstance shader, float tick, Vec3 feet, boolean demon, NearLightMode mode) {
+	private static void beam(ShaderInstance shader, float tick, Vec3 feet, boolean demon) {
 		float launch = tick - 15;
-		float flash = mode == NearLightMode.DIMMED ? .70F : 1F;
 		beamUniforms(shader, feet.add(-4.8, 1.5, 1.6), new Vec3(.96, .017, -.28).normalize(),
 				9.5F, demon ? .52F : .44F, launch < 0 ? tick / 15 : launch, Math.max(0, 33 - launch),
-				launch < 0, flash, 0, demon);
+				launch < 0, 1F, 0, demon);
 		RevelationBeamRenderer.drawQuad(shader, SCREEN);
 	}
 
-	private static void column(ShaderInstance shader, float tick, Vec3 feet, boolean salvation, NearLightMode mode) {
+	private static void column(ShaderInstance shader, float tick, Vec3 feet, boolean salvation) {
 		if (tick >= 14 || (!salvation && tick < 2)) return;
-		float gain = mode == NearLightMode.DIMMED ? HolyLightTimeline.nearGain(4.5) : 1F;
 		beamUniforms(shader, feet.add(0, 5.3, 0), UP.scale(-1), 5.3F, .41F, tick - (salvation ? 5 : 2),
-				0, false, gain, salvation ? (tick < 5 ? 1 : 3) : 2, false);
+				0, false, 1F, salvation ? (tick < 5 ? 1 : 3) : 2, false);
 		RevelationBeamRenderer.drawQuad(shader, SCREEN);
 	}
 
@@ -265,9 +260,9 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 	}
 
 	private static void salvation(ShaderInstance beam, ShaderInstance terrain, Matrix4f clip, float tick, Vec3 feet,
-			Palette palette, NearLightMode mode, float protection) {
+			Palette palette) {
 		terrain.safeGetUniform("SceneClip").set(clip);
-		EffectPalette.bind(terrain, palette, protection);
+		EffectPalette.bind(terrain, palette, 0F);
 		terrain.apply();
 		blend(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
 		BufferBuilder ring = begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -280,7 +275,7 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 			white.safeGetUniform("SceneClip").set(clip);
 			white.safeGetUniform("ColorModulator").set(1F, 1F, 1F, 1F);
 			white.setSampler("Skin", Minecraft.getInstance().getTextureManager().getTexture(SOLID).getId());
-			EffectPalette.bind(white, palette, protection);
+			EffectPalette.bind(white, palette, 0F);
 			white.apply();
 			blend(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
 			var silhouette = begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
@@ -288,7 +283,7 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 			finish(silhouette);
 			white.clear();
 		}
-		if (tick >= 15) column(beam, tick - 15, feet, true, mode);
+		if (tick >= 15) column(beam, tick - 15, feet, true);
 	}
 
 	private void hex(ShaderInstance shader, Matrix4f clip, float tick, Vec3 feet, Palette palette) {
@@ -310,9 +305,7 @@ public final class EffectPreviewRenderer implements AutoCloseable {
 		HEX.draw(mesh, feet.add(-4.75, 1.35, 1.9), new Vec3(.94, .035, -.33).normalize(), age, false);
 		if (mesh.isEmpty()) return;
 		shader.safeGetUniform("Pass").set(0);
-		shader.apply();
-		blend(GL11.GL_ONE, palette.enabled() ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR);
-		HexSealCastRenderer.submit(mesh);
+		EffectPalette.drawScreenLight(shader, palette.enabled(), () -> HexSealCastRenderer.submit(mesh));
 	}
 
 	private static void retreat(ShaderInstance shader, Matrix4f clip, Vec3 feet, float tick) {
