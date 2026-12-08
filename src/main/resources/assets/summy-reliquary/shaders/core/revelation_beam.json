@@ -122,6 +122,7 @@
       "values": [
         0
       ]
-    }
+    },
+    { "name": "NearLightProtection", "type": "float", "count": 1, "values": [0] }
   ]
 }

@@ -53,8 +53,8 @@ public final class ReliquaryConfigMigration {
 		}
 	}
 
-	/** 在加载器校正前，把旧裁决速度换算为相对新基准的倍率。 */
-	public static void migrateClientSpeed(Path file) {
+	/** 在加载器校正前，换算旧裁决速度并合并旧爆闪配置。 */
+	public static void migrateClientEffects(Path file) {
 		if (Files.notExists(file)) {
 			return;
 		}
@@ -63,26 +63,52 @@ public final class ReliquaryConfigMigration {
 			try (BufferedReader reader = Files.newBufferedReader(file)) {
 				config = new TomlParser().parse(reader);
 			}
-			Object previous = config.getRaw(ReliquaryClientConfig.VERDICT_SPEED_PATH);
-			if (previous == null) {
-				return;
-			}
-			if (!config.contains(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH) && previous instanceof Number number) {
-				double oldSpeed = number.doubleValue();
-				// 旧出厂值切换到新默认。测试端的 0.6 倍换算为 1.0 倍。
-				double multiplier = oldSpeed == 0.75 ? 1.0 : oldSpeed / ReliquaryClientConfig.ACCEPTED_SPEED;
-				if (Double.isFinite(multiplier)) {
-					config.set(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH,
-							Math.max(ReliquaryClientConfig.MIN_SPEED, Math.min(ReliquaryClientConfig.MAX_SPEED, multiplier)));
-				}
-			}
-			config.remove(ReliquaryClientConfig.VERDICT_SPEED_PATH);
+			boolean speedMoved = migrateVerdictSpeed(config);
+			boolean lightMoved = migrateNearLightMode(config);
+			if (!speedMoved && !lightMoved) return;
 			Path backup = backUp(file);
 			writeConfig(file, config);
-			LOGGER.info("SR 客户端特效倍率已迁移，原文件备份至 {}", backup);
+			LOGGER.info("SR 客户端特效配置已迁移，原文件备份至 {}", backup);
 		} catch (ParsingException | IOException exception) {
-			LOGGER.warn("SR 客户端特效倍率迁移失败：{}", file, exception);
+			LOGGER.warn("SR 客户端特效配置迁移失败：{}", file, exception);
 		}
+	}
+
+	private static boolean migrateVerdictSpeed(CommentedConfig config) {
+		Object previous = config.getRaw(ReliquaryClientConfig.VERDICT_SPEED_PATH);
+		if (previous == null) return false;
+		if (!config.contains(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH) && previous instanceof Number number) {
+			double oldSpeed = number.doubleValue();
+			// 旧出厂值切换到新默认。测试端的 0.6 倍换算为 1.0 倍。
+			double multiplier = oldSpeed == 0.75 ? 1.0 : oldSpeed / ReliquaryClientConfig.ACCEPTED_SPEED;
+			if (Double.isFinite(multiplier)) {
+				config.set(ReliquaryClientConfig.VERDICT_MULTIPLIER_PATH,
+						Math.max(ReliquaryClientConfig.MIN_SPEED, Math.min(ReliquaryClientConfig.MAX_SPEED, multiplier)));
+			}
+		}
+		config.remove(ReliquaryClientConfig.VERDICT_SPEED_PATH);
+		return true;
+	}
+
+	private static boolean migrateNearLightMode(CommentedConfig config) {
+		String verdict = "effects.sacred_verdict_full_flash";
+		String beam = "effects.beam_full_flash";
+		String firstPerson = "effects.beam_first_person_flash";
+		if (!config.contains(verdict) && !config.contains(beam) && !config.contains(firstPerson)) return false;
+		if (!config.contains(ReliquaryClientConfig.NEAR_LIGHT_MODE_PATH)) {
+			// 两种外部视角都已启用满亮，才可合并为对应档位。部分开启回到带保护的默认值。
+			boolean full = Boolean.TRUE.equals(config.getRaw(verdict)) && Boolean.TRUE.equals(config.getRaw(beam));
+			var mode = !full ? ReliquaryClientConfig.NearLightMode.DIMMED
+					: Boolean.TRUE.equals(config.getRaw(firstPerson))
+							? ReliquaryClientConfig.NearLightMode.FULL_WITH_FIRST_PERSON
+							: ReliquaryClientConfig.NearLightMode.FULL;
+			config.set(ReliquaryClientConfig.NEAR_LIGHT_MODE_PATH, mode.key());
+		}
+		for (String path : new String[]{verdict, beam, firstPerson}) {
+			config.remove(path);
+			config.removeComment(path);
+		}
+		return true;
 	}
 
 	private static int moveLegacyValues(CommentedConfig config) throws IOException {

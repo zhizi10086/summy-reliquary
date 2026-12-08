@@ -45,6 +45,10 @@ public final class RevelationBeamRenderer {
 	private static final double MOUTH_OFFSET = 0.80D;
 	private static final Map<Long, Beam> BEAMS = new HashMap<>();
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
+
+	static ShaderInstance previewSpiritShader() { return spiritShader; }
 	private static ShaderInstance spiritShader;
 	private static ClientLevel currentLevel;
 	private static Frame deferred;
@@ -109,6 +113,7 @@ public final class RevelationBeamRenderer {
 		double now = tick + framePartial;
 		Vec3 camera = event.getCamera().getPosition();
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
+		var lightMode = ReliquaryClientConfig.nearLightMode();
 		List<Draw> draws = new ArrayList<>(BEAMS.size());
 		for (Beam beam : BEAMS.values()) {
 			float age = (float) (now - beam.startTick);
@@ -133,8 +138,8 @@ public final class RevelationBeamRenderer {
 			Vector4f area = bounds(clip, origin, end, extent);
 			if (area == null) continue;
 			int view = first ? 0 : self ? 2 : 1;
-			float flash = first ? (ReliquaryClientConfig.beamFirstPersonFlash() ? 1 : 0)
-					: ReliquaryClientConfig.beamFullFlash() ? 1 : flashGain(origin.length());
+			float flash = first ? (lightMode.firstPersonFlash() ? 1 : 0)
+					: lightMode.dimmed() ? flashGain(origin.length()) : 1;
 			Vec3 feet = self && !first ? client.player.getPosition(framePartial).subtract(camera) : Vec3.ZERO;
 			float height = self && !first ? client.player.getBbHeight() : 0;
 			float ageOrProgress = charging ? Mth.clamp(age / beam.chargeTicks, 0, 1) : age;
@@ -148,7 +153,8 @@ public final class RevelationBeamRenderer {
 			Vec3 bottom = column.bottom().subtract(camera);
 			Vector4f area = bounds(clip, top, column.mode() == 1 ? top : bottom, 2.35F);
 			if (area == null) continue;
-			float gain = HolyLightTimeline.nearGain(column.mode() == 1 ? top.length() : bottom.length());
+			float gain = lightMode.dimmed()
+					? HolyLightTimeline.nearGain(column.mode() == 1 ? top.length() : bottom.length()) : 1;
 			draws.add(new Draw(top, new Vec3(0, -1, 0), (float) top.distanceTo(bottom), 0.41F,
 					column.age(), 0, BeamKind.HOLY, 1, false, gain, Vec3.ZERO, 0, area, column.mode()));
 		}
@@ -177,6 +183,15 @@ public final class RevelationBeamRenderer {
 			}
 		}
 		return flames;
+	}
+
+	private static double distanceToLight(Draw draw) {
+		Vec3 origin = draw.origin();
+		if (draw.charging() || draw.vertical() == 1) return origin.length();
+		// 按镜头与所见束段最近处取距离，经过镜头附近的长束也能限亮。
+		Vec3 axis = draw.axis();
+		double along = Mth.clamp(-origin.dot(axis), 0.0, draw.length());
+		return Math.max(0.0, origin.add(axis.scale(along)).length() - draw.radius());
 	}
 
 	private static float flashGain(double distance) {
@@ -248,15 +263,15 @@ public final class RevelationBeamRenderer {
 					case 1, 3 -> Effect.SALVATION;
 					case 2 -> Effect.HOLY_LIGHT;
 					default -> draw.kind() == BeamKind.DEMON_FLAME ? Effect.DEMON_FLAME : Effect.REVELATION;
-				});
+				}, distanceToLight(draw));
 				drawQuad(shader, draw.area());
 			}
 			if (!frame.flames().isEmpty()) {
-				EffectPalette.bind(spiritShader, Effect.VENGEFUL_SPIRIT);
 				WorldEffectDepth.bind(spiritShader);
 				spiritShader.safeGetUniform("InverseClip").set(frame.inverseClip());
 				for (Flame flame : frame.flames()) {
 					Vec3 origin = flame.origin();
+					EffectPalette.bind(spiritShader, Effect.VENGEFUL_SPIRIT, origin.length());
 					spiritShader.safeGetUniform("Origin").set((float) origin.x, (float) origin.y, (float) origin.z);
 					spiritShader.safeGetUniform("Tick").set(flame.tick());
 					spiritShader.safeGetUniform("Spirit").set((float) flame.index());

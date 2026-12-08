@@ -108,7 +108,8 @@ void main() {
     float sceneDepth = texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), 0).r;
     if (sparkDepth >= -1.0) {
         if (sparkDepth * 0.5 + 0.5 >= sceneDepth) discard;
-        fragColor = palettePremultiplied(vec4(clamp(sparkLight(), 0.0, 1.0), 0.0));
+        float protection = paletteProtectionAt(length(unproject(sparkDepth * 0.5 + 0.5)));
+        fragColor = palettePremultiplied(vec4(clamp(sparkLight(), 0.0, 1.0), 0.0), protection);
         return;
     }
 

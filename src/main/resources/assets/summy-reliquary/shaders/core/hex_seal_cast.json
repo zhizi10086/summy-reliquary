@@ -57,6 +57,8 @@
       "values": [
         0
       ]
-    }
+    },
+    { "name": "NearLightProtection", "type": "float", "count": 1, "values": [0] },
+    { "name": "InverseClip", "type": "matrix4x4", "count": 16, "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }
   ]
 }

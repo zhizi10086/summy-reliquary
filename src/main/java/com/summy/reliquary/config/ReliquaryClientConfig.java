@@ -15,13 +15,44 @@ public final class ReliquaryClientConfig {
 	private static final double DEFAULT_SPEED = 1.0;
 	static final String VERDICT_SPEED_PATH = "effects.sacred_verdict_speed";
 	static final String VERDICT_MULTIPLIER_PATH = "effects.sacred_verdict_speed_multiplier";
+	static final String NEAR_LIGHT_MODE_PATH = "effects.near_light_mode";
+	public static final String NEAR_LIGHT_MODE_TRANSLATION = "config.summy_reliquary.option.effects.near_light_mode";
 	public static final ForgeConfigSpec SPEC;
+	private static final ForgeConfigSpec.ConfigValue<String> NEAR_LIGHT_MODE;
 	private static final ForgeConfigSpec.DoubleValue VERDICT_SPEED;
-	private static final ForgeConfigSpec.BooleanValue VERDICT_FULL_FLASH;
 	private static final ForgeConfigSpec.DoubleValue HEX_SEAL_SPEED;
 
-	private static final ForgeConfigSpec.BooleanValue BEAM_FIRST_PERSON_FLASH;
-	private static final ForgeConfigSpec.BooleanValue BEAM_FULL_FLASH;
+
+	public enum NearLightMode {
+		DIMMED("dimmed"),
+		FULL("full"),
+		FULL_WITH_FIRST_PERSON("full_with_first_person");
+
+		private final String key;
+
+		NearLightMode(String key) {
+			this.key = key;
+		}
+
+		public String key() {
+			return key;
+		}
+
+		public boolean dimmed() {
+			return this == DIMMED;
+		}
+
+		public boolean firstPersonFlash() {
+			return this == FULL_WITH_FIRST_PERSON;
+		}
+
+		private static final Map<String, NearLightMode> BY_KEY =
+				Map.of(DIMMED.key, DIMMED, FULL.key, FULL, FULL_WITH_FIRST_PERSON.key, FULL_WITH_FIRST_PERSON);
+
+		public static NearLightMode fromKey(String key) {
+			return key == null ? DIMMED : BY_KEY.getOrDefault(key, DIMMED);
+		}
+	}
 
 	public enum Effect {
 		SACRED_VERDICT("#FFF5E0", "#EAA542"),
@@ -77,21 +108,16 @@ public final class ReliquaryClientConfig {
 	static {
 		var builder = new ForgeConfigSpec.Builder();
 		builder.translation("config.summy_reliquary.group.effects").push("effects");
-		VERDICT_FULL_FLASH = builder.comment("神圣裁决满亮度爆闪。开启后，近处和爆炸范围内也会出现强烈白闪。仅影响本机画面。\n警告：近距离白闪可能引起不适。")
-				.translation("config.summy_reliquary.option.effects.sacred_verdict_full_flash")
-				.define("sacred_verdict_full_flash", false);
+		NEAR_LIGHT_MODE = builder.comment("控制本机近处强光。dimmed 减弱近处强光，full 显示满亮爆闪，full_with_first_person 还会显示射线的第一人称爆闪。\n警告：满亮爆闪可能引起不适。")
+				.translation(NEAR_LIGHT_MODE_TRANSLATION)
+				.define("near_light_mode", NearLightMode.DIMMED.key(), value ->
+						value instanceof String key && NearLightMode.BY_KEY.containsKey(key));
 		VERDICT_SPEED = builder.comment("神圣裁决爆炸动画速度。1.0 倍为默认节奏，仅影响本机画面。")
 				.translation("config.summy_reliquary.option.effects.sacred_verdict_speed_multiplier")
 				.defineInRange("sacred_verdict_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
 		HEX_SEAL_SPEED = builder.comment("厄咒之印爆发和余光的动画速度。1.0 倍为默认节奏，仅影响本机画面。")
 				.translation("config.summy_reliquary.option.effects.hex_seal_speed_multiplier")
 				.defineInRange("hex_seal_speed_multiplier", DEFAULT_SPEED, MIN_SPEED, MAX_SPEED);
-		BEAM_FIRST_PERSON_FLASH = builder.comment("启示之光与恶魔之焰发射时显示第一人称爆闪。仅影响本机画面。\n警告：近距离爆闪可能引起不适。")
-				.translation("config.summy_reliquary.option.effects.beam_first_person_flash")
-				.define("beam_first_person_flash", false);
-		BEAM_FULL_FLASH = builder.comment("启示之光与恶魔之焰发射时使用第三人称满亮度爆闪。仅影响本机画面。\n警告：近距离爆闪可能引起不适。")
-				.translation("config.summy_reliquary.option.effects.beam_full_flash")
-				.define("beam_full_flash", false);
 		builder.translation("config.summy_reliquary.group.effects.colors").push("colors");
 		for (Effect effect : Effect.values()) {
 			builder.translation("config.summy_reliquary.group.effects.colors." + effect.key()).push(effect.key());
@@ -123,12 +149,12 @@ public final class ReliquaryClientConfig {
 		SPEC.save();
 	}
 
-	public static boolean verdictFullFlash() {
-		return SPEC.isLoaded() && VERDICT_FULL_FLASH.get();
+	public static NearLightMode nearLightMode() {
+		return SPEC.isLoaded() ? NearLightMode.fromKey(NEAR_LIGHT_MODE.get()) : NearLightMode.DIMMED;
 	}
 
-	public static void setVerdictFullFlash(boolean enabled) {
-		VERDICT_FULL_FLASH.set(enabled);
+	public static void setNearLightMode(NearLightMode mode) {
+		NEAR_LIGHT_MODE.set(mode.key());
 		SPEC.save();
 	}
 
@@ -141,12 +167,5 @@ public final class ReliquaryClientConfig {
 		SPEC.save();
 	}
 
-	public static boolean beamFirstPersonFlash() {
-		return SPEC.isLoaded() && BEAM_FIRST_PERSON_FLASH.get();
-	}
-
-	public static boolean beamFullFlash() {
-		return SPEC.isLoaded() && BEAM_FULL_FLASH.get();
-	}
 
 }

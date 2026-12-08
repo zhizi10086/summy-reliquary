@@ -12,6 +12,7 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryClientConfig;
+import com.summy.reliquary.config.ReliquaryClientConfig.NearLightMode;
 import com.summy.reliquary.net.SacredVerdictBlastMessage;
 import com.summy.reliquary.net.SacredVerdictBlastMessage.Phase;
 import net.minecraft.client.Minecraft;
@@ -54,6 +55,8 @@ public final class SacredVerdictBlastRenderer {
 	private static final Map<Long, Windup> WINDUPS = new HashMap<>();
 	private static final List<Blast> BLASTS = new ArrayList<>();
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static ClientLevel level;
 	private static Frame deferred;
 
@@ -94,21 +97,35 @@ public final class SacredVerdictBlastRenderer {
 			showSpeed(selected);
 			return 1;
 		}));
-		var fullFlash = Commands.literal("verdict-full-flash")
-				.executes(context -> showFullFlash(ReliquaryClientConfig.verdictFullFlash()))
+		var light = Commands.literal("near-light-mode")
+				.executes(context -> showNearLightMode(ReliquaryClientConfig.nearLightMode()));
+		for (NearLightMode mode : NearLightMode.values()) {
+			light.then(Commands.literal(mode.key()).executes(context -> {
+				ReliquaryClientConfig.setNearLightMode(mode);
+				return showNearLightMode(mode);
+			}));
+		}
+		var legacyFlash = Commands.literal("verdict-full-flash")
+				.executes(context -> showNearLightMode(ReliquaryClientConfig.nearLightMode()))
 				.then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
-					boolean enabled = BoolArgumentType.getBool(context, "enabled");
-					ReliquaryClientConfig.setVerdictFullFlash(enabled);
-					return showFullFlash(enabled);
+					if (BoolArgumentType.getBool(context, "enabled")) {
+						Minecraft.getInstance().gui.getChat().addMessage(Component.translatable(
+								"commands.summy_reliquary.verdict_full_flash.replaced"));
+						return 0;
+					}
+					ReliquaryClientConfig.setNearLightMode(NearLightMode.DIMMED);
+					return showNearLightMode(NearLightMode.DIMMED);
 				}));
 		event.getDispatcher().register(Commands.literal("summyreliquary")
-				.then(speed).then(fullFlash).then(HexSealCastRenderer.speedCommand()));
+				.then(speed).then(light).then(legacyFlash).then(HexSealCastRenderer.speedCommand()));
 	}
 
-	private static int showFullFlash(boolean enabled) {
-		Minecraft.getInstance().gui.getChat().addMessage(Component.translatable(enabled
-				? "commands.summy_reliquary.verdict_full_flash.enabled"
-				: "commands.summy_reliquary.verdict_full_flash.disabled"));
+	private static int showNearLightMode(NearLightMode mode) {
+		var chat = Minecraft.getInstance().gui.getChat();
+		String option = ReliquaryClientConfig.NEAR_LIGHT_MODE_TRANSLATION;
+		chat.addMessage(Component.translatable("commands.summy_reliquary.near_light_mode",
+				Component.translatable(option + "." + mode.key())));
+		if (!mode.dimmed()) chat.addMessage(Component.translatable(option + ".warning"));
 		return 1;
 	}
 
@@ -188,7 +205,7 @@ public final class SacredVerdictBlastRenderer {
 	}
 
 	private static float flashRecovery(Vec3 center, double radius, AABB player, double cameraDistance) {
-		if (ReliquaryClientConfig.verdictFullFlash()) return 1.0F;
+		if (!ReliquaryClientConfig.nearLightMode().dimmed()) return 1.0F;
 		// 以玩家碰撞箱与同一个伤害方盒判断，第三人称拉远镜头也不会恢复白核。
 		double edgeGap = 4.0;
 		if (player != null) {
@@ -255,14 +272,14 @@ public final class SacredVerdictBlastRenderer {
 				shader.safeGetUniform("Seed").set(effect.seed());
 				shader.safeGetUniform("HotGain").set(effect.hotGain());
 				shader.safeGetUniform("ShellGain").set(effect.shellGain());
-				applyBlend();
+				applyBlend(Math.max(0.0, center.length() - effect.radius()));
 				var buffer = Tesselator.getInstance().getBuilder();
 				buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 				quad(buffer, effect.area(), -2.0F, 255, 255, 255);
 				BufferUploader.draw(buffer.end());
 			}
 			if (!frame.sparks().isEmpty()) {
-				applyBlend();
+				applyBlend(0); // 每个光粒在着色器内从深度计算距离。
 				var buffer = Tesselator.getInstance().getBuilder();
 				buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 				for (SparkDraw spark : frame.sparks()) {
@@ -288,8 +305,8 @@ public final class SacredVerdictBlastRenderer {
 		}
 	}
 
-	private static void applyBlend() {
-		boolean colored = EffectPalette.bind(shader, Effect.SACRED_VERDICT);
+	private static void applyBlend(double distance) {
+		boolean colored = EffectPalette.bind(shader, Effect.SACRED_VERDICT, distance);
 		shader.apply();
 		// 逐通道提亮场景，保留目标的 Alpha。
 		RenderSystem.enableBlend();
@@ -298,12 +315,27 @@ public final class SacredVerdictBlastRenderer {
 				colored ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
 	}
 
-	private static void quad(com.mojang.blaze3d.vertex.BufferBuilder buffer, Vector4f area, float depth,
+	static void quad(com.mojang.blaze3d.vertex.BufferBuilder buffer, Vector4f area, float depth,
 			int heat, int flicker, int opacity) {
 		buffer.vertex(area.x, area.y, depth).uv(-2.5F, -2.5F).color(heat, flicker, 0, opacity).endVertex();
 		buffer.vertex(area.z, area.y, depth).uv(2.5F, -2.5F).color(heat, flicker, 0, opacity).endVertex();
 		buffer.vertex(area.z, area.w, depth).uv(2.5F, 2.5F).color(heat, flicker, 0, opacity).endVertex();
 		buffer.vertex(area.x, area.w, depth).uv(-2.5F, 2.5F).color(heat, flicker, 0, opacity).endVertex();
+	}
+
+	private static final List<Spark> PREVIEW_SPARKS = makeSparks(23);
+
+	static void previewSparks(float age, Vec3 center, float radius, Matrix4f clip, Matrix4f projection,
+			RenderTarget scene) {
+		List<SparkDraw> draws = new ArrayList<>();
+		collectSparks(new Blast(center, radius, 0, 1, 23, PREVIEW_SPARKS), age, center, clip, projection, scene, draws);
+		if (draws.isEmpty()) return;
+		var mesh = Tesselator.getInstance().getBuilder();
+		mesh.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+		for (SparkDraw spark : draws) {
+			quad(mesh, spark.area(), spark.depth(), spark.heat(), spark.flicker(), spark.opacity());
+		}
+		BufferUploader.draw(mesh.end());
 	}
 
 	private static List<Spark> makeSparks(int seed) {

@@ -3,6 +3,7 @@ package com.summy.reliquary.client;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.DivineBarrierMessage;
@@ -41,6 +42,8 @@ public final class DivineBarrierRenderer {
 	private static final Map<Long, Barrier> BARRIERS = new HashMap<>();
 	private static ClientLevel level;
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static Frame deferred;
 
 	private DivineBarrierRenderer() {}
@@ -142,19 +145,19 @@ public final class DivineBarrierRenderer {
 			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 			RenderSystem.disableDepthTest();
 			RenderSystem.depthMask(false);
-			EffectPalette.bind(shader, Effect.DIVINE_BARRIER);
 			for (Draw drawBarrier : frame.draws()) {
 				Barrier barrier = drawBarrier.barrier();
 				var shape = barrier.snapshot.shape();
 				float age = (float) (frame.now() - barrier.startTick);
 				float phase = Math.min(age, (float) (barrier.endTick - frame.now()));
+				EffectPalette.bind(shader, Effect.DIVINE_BARRIER, Math.max(0.0, drawBarrier.center().length() - shape.halfWidth()));
 				vector("Center", drawBarrier.center());
 				vector("Normal", shape.normal());
 				vector("RightAxis", shape.right());
 				vector("UpAxis", shape.up());
 				shader.safeGetUniform("Shape").set((float) shape.halfWidth(), (float) shape.halfHeight(),
 						(float) shape.cornerRadius(), (float) shape.curvature());
-				shader.safeGetUniform("Timing").set(age, phase, drawBarrier.self() ? 0.57F : 1.0F);
+				shader.safeGetUniform("Timing").set(age, phase, drawBarrier.self() && ReliquaryClientConfig.nearLightMode().dimmed() ? 0.57F : 1.0F);
 				int index = 0;
 				for (Impact impact : barrier.impacts) {
 					shader.safeGetUniform(IMPACT_UNIFORMS[index++]).set(impact.horizontal(), impact.vertical(),

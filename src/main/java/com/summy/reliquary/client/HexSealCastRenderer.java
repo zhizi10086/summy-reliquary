@@ -48,6 +48,8 @@ public final class HexSealCastRenderer {
 	private static final Map<CastKey, Cast> CASTS = new LinkedHashMap<>();
 	private static ClientLevel level;
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static RenderTarget snapshot;
 	private static Frame deferred;
 	private static final HexSealCastGeometry.Mesh SCREEN = HexSealCastGeometry.Mesh.screen();
@@ -168,7 +170,7 @@ public final class HexSealCastRenderer {
 			HexSealCastGeometry.body(body, player.getPosition(partial), yaw, player.getBbHeight(), player.isCrouching());
 		}
 		copyDepth(WorldEffectDepth.capture(event));
-		deferred = new Frame(vertices, body, tint, distortion, (float) (now % 256));
+		deferred = new Frame(vertices, body, tint, distortion, (float) (now % 256), new Matrix4f(clip).invert());
 	}
 
 	private static void copyDepth(RenderTarget scene) {
@@ -232,6 +234,7 @@ public final class HexSealCastRenderer {
 				RenderSystem.disableDepthTest();
 				RenderSystem.depthMask(false);
 				shader.safeGetUniform("Size").set((float) scene.width, (float) scene.height);
+				shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 				if (frame.tint() >= 0.002F || frame.distortion() >= 0.002F) {
 					GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, scene.frameBufferId);
 					GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, snapshot.frameBufferId);
@@ -239,7 +242,7 @@ public final class HexSealCastRenderer {
 							GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
 					scene.bindWrite(false);
 					shader.setSampler("SceneColor", snapshot.getColorTextureId());
-					EffectPalette.bind(shader, Effect.HEX_SEAL);
+					EffectPalette.bind(shader, Effect.HEX_SEAL, 0);
 					shader.safeGetUniform("Pass").set(1);
 					shader.safeGetUniform("Tint").set(frame.tint());
 					shader.safeGetUniform("Distortion").set(frame.distortion());
@@ -250,7 +253,7 @@ public final class HexSealCastRenderer {
 				if (!frame.light().isEmpty()) {
 					scene.bindWrite(false);
 					shader.setSampler("SceneDepth", snapshot.getDepthTextureId());
-					boolean colored = EffectPalette.bind(shader, Effect.HEX_SEAL);
+					boolean colored = EffectPalette.bind(shader, Effect.HEX_SEAL, 0);
 					shader.safeGetUniform("Pass").set(0);
 					shader.apply();
 					RenderSystem.enableBlend();
@@ -286,7 +289,7 @@ public final class HexSealCastRenderer {
 		submit(mesh);
 	}
 
-	private static void submit(HexSealCastGeometry.Mesh mesh) {
+	static void submit(HexSealCastGeometry.Mesh mesh) {
 		BufferBuilder buffer = Tesselator.getInstance().getBuilder();
 		buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
 		mesh.emit((x, y, z, u, v, red, green, blue, alpha) ->
@@ -322,5 +325,5 @@ public final class HexSealCastRenderer {
 	}
 
 	private record Frame(HexSealCastGeometry.Mesh light, HexSealCastGeometry.Mesh body,
-			float tint, float distortion, float time) {}
+			float tint, float distortion, float time, Matrix4f inverseClip) {}
 }

@@ -7,10 +7,12 @@ uniform vec4 ColorModulator;
 
 in vec2 texCoord;
 in float opacity;
+in vec3 cameraRelative;
+
 out vec4 fragColor;
 
 void main() {
     float coverage = texture(Skin, texCoord).a;
     if (coverage < 0.1) discard;
-    fragColor = paletteStraight(vec4(1.0, 1.0, 1.0, coverage * opacity * ColorModulator.a), opacity);
+    fragColor = paletteStraight(vec4(1.0, 1.0, 1.0, coverage * opacity * ColorModulator.a), opacity, length(cameraRelative));
 }

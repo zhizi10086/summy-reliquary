@@ -113,20 +113,41 @@ final class ShadowRetreatMist {
 		Vec3 relative = center.subtract(camera);
 		SURFACE.clear();
 		double ageTime = tick - 1 + partial;
-		for (Sheet sheet : SHEETS) {
-			double age = ageTime - sheet.birth;
-			double progress = Mth.clamp(age / sheet.travel, 0, 1);
-			double arrival = 1 - Math.pow(1 - progress, 1.27);
-			double dissolve = smooth((age - sheet.travel) / sheet.dissolve);
-			double opacity = smooth(age / 2.8) * (1 - dissolve) * sheet.strength;
-			if (opacity <= 0.003) continue;
-			double front = 0.34 + (sheet.edge + 0.67 * sheet.peak - 0.34) * arrival + 1.2 * dissolve;
-			mesh(buffer, matrix, center, relative, sheet, front, opacity);
+		for (Sheet sheet : SHEETS) drawSheet(buffer, matrix, center, relative, ageTime, sheet, false);
+	}
+
+	private static final List<Sheet> PREVIEW_SHEETS = previewSheets();
+	private static final Matrix4f PREVIEW_MATRIX = new Matrix4f();
+
+	private static List<Sheet> previewSheets() {
+		RandomSource random = RandomSource.create(53);
+		List<Sheet> sheets = new ArrayList<>();
+		for (int start = 0; start < 38; start += 7) {
+			for (int sector = start == 0 ? 0 : start % 4; sector < SECTORS; sector += start == 0 ? 1 : 3) {
+				sheets.add(Sheet.create(sector, start + random.nextDouble() * 2, random));
+			}
 		}
+		return List.copyOf(sheets);
+	}
+
+	static void preview(VertexConsumer buffer, Vec3 feet, float tick) {
+		for (Sheet sheet : PREVIEW_SHEETS) drawSheet(buffer, PREVIEW_MATRIX, feet, feet, tick, sheet, true);
+	}
+
+	private static void drawSheet(VertexConsumer buffer, Matrix4f matrix, Vec3 center, Vec3 relative,
+			double time, Sheet sheet, boolean flat) {
+		double age = time - sheet.birth;
+		double progress = Mth.clamp(age / sheet.travel, 0, 1);
+		double arrival = 1 - Math.pow(1 - progress, 1.27);
+		double dissolve = smooth((age - sheet.travel) / sheet.dissolve);
+		double opacity = smooth(age / 2.8) * (1 - dissolve) * sheet.strength;
+		if (opacity <= 0.003) return;
+		double front = 0.34 + (sheet.edge + 0.67 * sheet.peak - 0.34) * arrival + 1.2 * dissolve;
+		mesh(buffer, matrix, center, relative, sheet, front, opacity, flat);
 	}
 
 	private static void mesh(VertexConsumer buffer, Matrix4f matrix, Vec3 center, Vec3 relative,
-			Sheet sheet, double front, double opacity) {
+			Sheet sheet, double front, double opacity, boolean flat) {
 		double start = Math.max(0.23, front - 7.4);
 		double end = Math.min(sheet.edge + 0.17, front + 0.62);
 		if (start >= end) return;
@@ -134,12 +155,12 @@ final class ShadowRetreatMist {
 		// 两行交替复用，雾面沿高度场弯曲，颜色和透明度按顶点连续过渡。
 		MistRow previous = ROW_A;
 		MistRow current = ROW_B;
-		fill(previous, center, relative, sheet, start, front, opacity);
+		fill(previous, center, relative, sheet, start, front, opacity, flat);
 		for (int row = 1; row <= LENGTH_STEPS; row++) {
 			// 雾片前端的网格更密，避免短渐变被拉成一整格。
 			double remaining = 1 - row / (double) LENGTH_STEPS;
 			double radius = Mth.lerp(1 - Math.pow(remaining, 1.45), start, end);
-			fill(current, center, relative, sheet, radius, front, opacity);
+			fill(current, center, relative, sheet, radius, front, opacity, flat);
 			for (int col = 0; col < WIDTH_STEPS; col++) {
 				if ((previous.argb[col] | current.argb[col] | current.argb[col + 1] | previous.argb[col + 1]) >>> 24 == 0) {
 					continue;
@@ -164,7 +185,7 @@ final class ShadowRetreatMist {
 	private static final MistRow ROW_B = new MistRow();
 
 	private static void fill(MistRow row, Vec3 center, Vec3 relative, Sheet sheet,
-			double radius, double front, double opacity) {
+			double radius, double front, double opacity, boolean flat) {
 		double lift = Mth.clamp((radius - sheet.edge + 3.25) / 3.25, 0, 1);
 		double crowd = smooth((radius - 1.6) / 9.6);
 		double bend = 0.084 * Math.sin(radius * 0.53 + sheet.seed) * smooth(radius / 8);
@@ -194,7 +215,7 @@ final class ShadowRetreatMist {
 			int green = (int) Mth.lerp(tint, 34, 146);
 			int blue = (int) Mth.lerp(tint, 175, 255);
 			row.x[col] = (float) (relative.x + dx);
-			double ground = surface(center, dx, dz) - center.y + relative.y;
+			double ground = flat ? relative.y : surface(center, dx, dz) - center.y + relative.y;
 			double lower = 0.11 + height + ripple;
 			double upper = lower + thickness * (0.55 + 0.80 * lobes);
 			row.y[col] = (float) (ground + Math.min(MAX_CREST_HEIGHT - 0.08, lower));
@@ -272,10 +293,14 @@ final class ShadowRetreatMist {
 	private record Sheet(double birth, double angle, double width, double edge, double peak,
 			double travel, double dissolve, double strength, double seed) {
 		static Sheet create(int sector, double birth) {
-			return new Sheet(birth, TURN * sector / SECTORS + (RANDOM.nextDouble() - 0.5) * 0.39,
-					0.22 + RANDOM.nextDouble() * 0.20, DemonShadow.RETREAT_RADIUS - 0.52 + RANDOM.nextDouble() * 1.02,
-					0.82 + RANDOM.nextDouble() * 0.32, 17.8 + RANDOM.nextDouble() * 7,
-					8.4 + RANDOM.nextDouble() * 7.5, 0.61 + RANDOM.nextDouble() * 0.39, RANDOM.nextDouble() * 48);
+			return create(sector, birth, RANDOM);
+		}
+
+		static Sheet create(int sector, double birth, RandomSource random) {
+			return new Sheet(birth, TURN * sector / SECTORS + (random.nextDouble() - 0.5) * 0.39,
+					0.22 + random.nextDouble() * 0.20, DemonShadow.RETREAT_RADIUS - 0.52 + random.nextDouble() * 1.02,
+					0.82 + random.nextDouble() * 0.32, 17.8 + random.nextDouble() * 7,
+					8.4 + random.nextDouble() * 7.5, 0.61 + random.nextDouble() * 0.39, random.nextDouble() * 48);
 		}
 	}
 }
