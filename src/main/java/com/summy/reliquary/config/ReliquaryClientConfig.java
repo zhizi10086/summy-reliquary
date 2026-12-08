@@ -78,6 +78,12 @@ public final class ReliquaryClientConfig {
 		public String key() {
 			return name().toLowerCase(Locale.ROOT);
 		}
+
+		public Palette renderPalette(boolean enabled, int mainColor, int accentColor) {
+			// 默认色对代表原特效，保留其原生色阶和混合方式。
+			boolean recolor = enabled && (mainColor != rgb(main) || accentColor != rgb(accent));
+			return new Palette(recolor, mainColor, accentColor);
+		}
 	}
 
 	private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
@@ -93,8 +99,8 @@ public final class ReliquaryClientConfig {
 	public static Palette palette(Effect effect) {
 		Colors colors = COLORS.get(effect);
 		return SPEC.isLoaded()
-				? new Palette(colors.enabled().get(), rgb(colors.main().get()), rgb(colors.accent().get()))
-				: new Palette(false, rgb(effect.main), rgb(effect.accent));
+				? effect.renderPalette(colors.enabled().get(), rgb(colors.main().get()), rgb(colors.accent().get()))
+				: effect.renderPalette(false, rgb(effect.main), rgb(effect.accent));
 	}
 
 	public static boolean isColor(Object value) {
