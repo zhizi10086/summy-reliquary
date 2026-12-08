@@ -99,7 +99,8 @@ public final class DivineBarrierRenderer {
 		BARRIERS.values().removeIf(barrier -> barrier.endTick <= tick);
 		if (BARRIERS.isEmpty()) return;
 		Vec3 camera = event.getCamera().getPosition();
-		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
+		// 与同阶段的射线渲染共用 NeoForge 提供的相机朝向矩阵。
+		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
 		double now = tick + event.getPartialTick().getGameTimeDeltaPartialTick(false);
 		List<Draw> draws = new ArrayList<>();
 		for (Barrier barrier : BARRIERS.values()) {
