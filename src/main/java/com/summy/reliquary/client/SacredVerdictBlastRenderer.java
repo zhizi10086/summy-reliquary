@@ -1,7 +1,6 @@
 package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -54,7 +53,6 @@ public final class SacredVerdictBlastRenderer {
 	private static final Map<Long, Windup> WINDUPS = new HashMap<>();
 	private static final List<Blast> BLASTS = new ArrayList<>();
 	private static ShaderInstance shader;
-	private static RenderTarget depth;
 	private static ClientLevel level;
 	private static Frame deferred;
 
@@ -121,10 +119,6 @@ public final class SacredVerdictBlastRenderer {
 	@SubscribeEvent
 	public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
 		changeLevel(null);
-		if (depth != null) {
-			depth.destroyBuffers();
-			depth = null;
-		}
 	}
 
 	private static void changeLevel(ClientLevel current) {
@@ -138,6 +132,7 @@ public final class SacredVerdictBlastRenderer {
 
 	@SubscribeEvent
 	public static void onRenderLevel(RenderLevelStageEvent event) {
+		if (SalvationWhiteLayer.inShadowPass()) return;
 		Minecraft client = Minecraft.getInstance();
 		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
 			Frame frame = deferred;
@@ -185,8 +180,7 @@ public final class SacredVerdictBlastRenderer {
 			if (age > 4.3F) collectSparks(blast, age, center, clip, event.getProjectionMatrix(), scene, sparks);
 		}
 		if (visible.isEmpty() && sparks.isEmpty()) return;
-		// 云层和光影随后合成，保留此前的地形深度与同一帧的相机矩阵。
-		copySceneDepth(scene);
+		WorldEffectDepth.capture(event);
 		Vector3f right = new Vector3f(view.m00(), view.m10(), view.m20()).normalize();
 		Vector3f up = new Vector3f(view.m01(), view.m11(), view.m21()).normalize();
 		deferred = new Frame(clip.invert(), right, up, visible, sparks);
@@ -228,25 +222,6 @@ public final class SacredVerdictBlastRenderer {
 		return new Vector4f(Math.max(-1, left), Math.max(-1, bottom), Math.min(1, right), Math.min(1, top));
 	}
 
-	private static void copySceneDepth(RenderTarget scene) {
-		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-		int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-		try {
-			if (depth == null || depth.width != scene.width || depth.height != scene.height
-					|| depth.isStencilEnabled() != scene.isStencilEnabled()) {
-				if (depth != null) depth.destroyBuffers();
-				depth = new TextureTarget(scene.width, scene.height, true, Minecraft.ON_OSX);
-				if (scene.isStencilEnabled()) depth.enableStencil();
-			}
-			depth.copyDepthFrom(scene);
-		} finally {
-			GlStateManager._bindTexture(texture);
-			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-		}
-	}
-
 	private static void render(RenderTarget scene, Frame frame) {
 		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -265,7 +240,7 @@ public final class SacredVerdictBlastRenderer {
 		int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
 		try {
 			scene.bindWrite(false);
-			shader.setSampler("SceneDepth", depth.getDepthTextureId());
+			WorldEffectDepth.bind(shader);
 			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 			shader.safeGetUniform("Right").set(frame.right());
 			shader.safeGetUniform("Up").set(frame.up());

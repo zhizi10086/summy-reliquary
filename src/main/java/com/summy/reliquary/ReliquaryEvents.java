@@ -295,8 +295,15 @@ public final class ReliquaryEvents {
 	 * 排除在候选之外，避免箭被拽回同一个目标身边打转。
 	 */
 	@SubscribeEvent
+	@SuppressWarnings("removal")
 	public static void onProjectileImpact(net.minecraftforge.event.entity.ProjectileImpactEvent event) {
 		if (event.getProjectile().level().isClientSide()) {
+			return;
+		}
+		if (event.getRayTraceResult().getType() != net.minecraft.world.phys.HitResult.Type.MISS
+				&& com.summy.reliquary.effect.DivineIntervention.blockProjectileImpact(
+						event.getProjectile(), event.getRayTraceResult().getLocation())) {
+			event.setCanceled(true);
 			return;
 		}
 		if (!(event.getProjectile() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow)) {

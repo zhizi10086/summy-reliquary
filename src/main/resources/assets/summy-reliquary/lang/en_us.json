@@ -823,7 +823,6 @@
   "config.summy_reliquary.option.divine_intervention.barrier_width": "Divine Intervention · Barrier Width",
   "config.summy_reliquary.option.divine_intervention.barrier_height": "Divine Intervention · Barrier Height",
   "config.summy_reliquary.option.divine_intervention.barrier_seconds": "Barrier",
-  "config.summy_reliquary.option.divine_intervention.barrier_edge_particles_per_tick": "Divine Intervention · Barrier Edge Particles Per Tick",
   "config.summy_reliquary.option.divine_intervention.player_projectile_damage_percent": "Player Projectile Damage Percent",
   "config.summy_reliquary.option.divine_intervention.cooldown_seconds": "Divine Intervention · Cooldown",
   "config.summy_reliquary.option.sacred_verdict.enable_sacred_verdict": "Sacred Verdict · Enable Sacred Verdict",

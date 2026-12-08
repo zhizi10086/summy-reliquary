@@ -20,12 +20,16 @@ public abstract class ShadowPlayerMixin implements DemonShadow.State {
 	private static final EntityDataAccessor<Integer> summyReliquary$shadowRetreat =
 			SynchedEntityData.defineId(Player.class, EntityDataSerializers.INT);
 	@Unique
+	private static final EntityDataAccessor<Boolean> summyReliquary$shadowRestriction =
+			SynchedEntityData.defineId(Player.class, EntityDataSerializers.BOOLEAN);
+	@Unique
 	private boolean summyReliquary$robeHidden;
 
 	@Inject(method = "defineSynchedData", at = @At("TAIL"), require = 1)
 	private void summyReliquary$defineShadow(CallbackInfo ci) {
 		summyReliquary$entityData().define(summyReliquary$shadowAppearance, (byte) 0);
 		summyReliquary$entityData().define(summyReliquary$shadowRetreat, -1);
+		summyReliquary$entityData().define(summyReliquary$shadowRestriction, false);
 	}
 
 	@Override
@@ -75,8 +79,18 @@ public abstract class ShadowPlayerMixin implements DemonShadow.State {
 
 	@Override
 	public void summyReliquary$finishRetreat(int id) {
-		// 复用已有的实体追踪值，负值区分自然回隐和目标失效。旧入口仍返回 -1。
+		// 负值保留余雾的目标编号，直到余雾散尽或目标失效。
 		summyReliquary$entityData().set(summyReliquary$shadowRetreat, ~id);
+	}
+
+	@Override
+	public boolean summyReliquary$retreatRestricted() {
+		return summyReliquary$entityData().get(summyReliquary$shadowRestriction);
+	}
+
+	@Override
+	public void summyReliquary$retreatRestricted(boolean restricted) {
+		summyReliquary$entityData().set(summyReliquary$shadowRestriction, restricted);
 	}
 
 	@Unique

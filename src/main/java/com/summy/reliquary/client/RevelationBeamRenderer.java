@@ -1,7 +1,6 @@
 package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -46,7 +45,6 @@ public final class RevelationBeamRenderer {
 	private static final Map<Long, Beam> BEAMS = new HashMap<>();
 	private static ShaderInstance shader;
 	private static ShaderInstance spiritShader;
-	private static RenderTarget depth;
 	private static ClientLevel currentLevel;
 	private static Frame deferred;
 
@@ -84,10 +82,6 @@ public final class RevelationBeamRenderer {
 	@SubscribeEvent
 	public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
 		changeLevel(null);
-		if (depth != null) {
-			depth.destroyBuffers();
-			depth = null;
-		}
 	}
 
 	@SubscribeEvent
@@ -97,7 +91,7 @@ public final class RevelationBeamRenderer {
 			Frame frame = deferred;
 			deferred = null;
 			if (frame != null && currentLevel == client.level) {
-				SalvationWhiteLayer.draw(client.getMainRenderTarget(), frame.entityProjection(), depth);
+				SalvationWhiteLayer.draw(client.getMainRenderTarget(), frame.entityProjection(), frame.depth());
 				if (!frame.draws().isEmpty() || !frame.flames().isEmpty()) render(client.getMainRenderTarget(), frame);
 			}
 			return;
@@ -159,9 +153,8 @@ public final class RevelationBeamRenderer {
 		}
 		List<Flame> flames = spiritShader == null ? List.of() : collectFlames(clip, camera, framePartial);
 		if (draws.isEmpty() && flames.isEmpty() && !SalvationWhiteLayer.queued()) return;
-		// 保存云层绘制前的深度。云层之后合成时，实心地形仍能挡住光束。
-		copySceneDepth(client.getMainRenderTarget());
-		deferred = new Frame(new Matrix4f(RenderSystem.getProjectionMatrix()), new Matrix4f(clip).invert(), draws, flames);
+		RenderTarget depth = WorldEffectDepth.capture(event);
+		deferred = new Frame(depth, new Matrix4f(RenderSystem.getProjectionMatrix()), new Matrix4f(clip).invert(), draws, flames);
 	}
 
 	private static List<Flame> collectFlames(Matrix4f clip, Vec3 camera, float partial) {
@@ -190,7 +183,7 @@ public final class RevelationBeamRenderer {
 		return 0.25F + 0.75F * t * t * (3.0F - 2.0F * t);
 	}
 
-	private static Vector4f bounds(Matrix4f clip, Vec3 origin, Vec3 end, float extent) {
+	static Vector4f bounds(Matrix4f clip, Vec3 origin, Vec3 end, float extent) {
 		Vector4f corner = new Vector4f();
 		float left = 1, bottom = 1, right = -1, top = -1;
 		int inFront = 0;
@@ -212,25 +205,6 @@ public final class RevelationBeamRenderer {
 		return new Vector4f(Math.max(-1, left), Math.max(-1, bottom), Math.min(1, right), Math.min(1, top));
 	}
 
-	private static void copySceneDepth(RenderTarget scene) {
-		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-		int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-		try {
-			if (depth == null || depth.width != scene.width || depth.height != scene.height
-					|| depth.isStencilEnabled() != scene.isStencilEnabled()) {
-				if (depth != null) depth.destroyBuffers();
-				depth = new TextureTarget(scene.width, scene.height, true, Minecraft.ON_OSX);
-				if (scene.isStencilEnabled()) depth.enableStencil();
-			}
-			depth.copyDepthFrom(scene);
-		} finally {
-			GlStateManager._bindTexture(texture);
-			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-		}
-	}
-
 	private static void render(RenderTarget scene, Frame frame) {
 		int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 		int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -249,7 +223,7 @@ public final class RevelationBeamRenderer {
 		int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
 		try {
 			scene.bindWrite(false);
-			shader.setSampler("SceneDepth", depth.getDepthTextureId());
+			WorldEffectDepth.bind(shader);
 			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 			RenderSystem.disableDepthTest();
 			RenderSystem.depthMask(false);
@@ -272,7 +246,7 @@ public final class RevelationBeamRenderer {
 				drawQuad(shader, draw.area());
 			}
 			if (!frame.flames().isEmpty()) {
-				spiritShader.setSampler("SceneDepth", depth.getDepthTextureId());
+				WorldEffectDepth.bind(spiritShader);
 				spiritShader.safeGetUniform("InverseClip").set(frame.inverseClip());
 				for (Flame flame : frame.flames()) {
 					Vec3 origin = flame.origin();
@@ -301,7 +275,7 @@ public final class RevelationBeamRenderer {
 	}
 
 	// 在屏幕投影覆盖的矩形内绘制程序化特效。
-	private static void drawQuad(ShaderInstance material, Vector4f area) {
+	static void drawQuad(ShaderInstance material, Vector4f area) {
 		material.apply();
 		RenderSystem.enableBlend();
 		RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
@@ -315,7 +289,7 @@ public final class RevelationBeamRenderer {
 		BufferUploader.draw(buffer.end());
 	}
 
-	private record Frame(Matrix4f entityProjection, Matrix4f inverseClip, List<Draw> draws, List<Flame> flames) {}
+	private record Frame(RenderTarget depth, Matrix4f entityProjection, Matrix4f inverseClip, List<Draw> draws, List<Flame> flames) {}
 
 	private record Flame(Vec3 origin, float tick, int index, float seed, Vector4f area) {}
 

@@ -113,6 +113,7 @@ public final class HexSealCastRenderer {
 
 	@SubscribeEvent
 	public static void onRenderLevel(RenderLevelStageEvent event) {
+		if (SalvationWhiteLayer.inShadowPass()) return;
 		Minecraft client = Minecraft.getInstance();
 		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
 			Frame frame = deferred;
@@ -165,7 +166,7 @@ public final class HexSealCastRenderer {
 			float yaw = net.minecraft.util.Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
 			HexSealCastGeometry.body(body, player.getPosition(partial), yaw, player.getBbHeight(), player.isCrouching());
 		}
-		copyDepth(scene);
+		copyDepth(WorldEffectDepth.capture(event));
 		deferred = new Frame(vertices, body, tint, distortion, (float) (now % 256));
 	}
 

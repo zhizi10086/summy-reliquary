@@ -97,7 +97,6 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.DoubleValue DIVINE_INTERVENTION_BARRIER_WIDTH;
 	private static final ForgeConfigSpec.DoubleValue DIVINE_INTERVENTION_BARRIER_HEIGHT;
 	private static final ForgeConfigSpec.IntValue DIVINE_INTERVENTION_BARRIER_SECONDS;
-	private static final ForgeConfigSpec.IntValue DIVINE_INTERVENTION_EDGE_PARTICLES;
 	private static final ForgeConfigSpec.DoubleValue DIVINE_INTERVENTION_PROJECTILE_PERCENT;
 	private static final ForgeConfigSpec.IntValue DIVINE_INTERVENTION_COOLDOWN_SECONDS;
 	private static final ForgeConfigSpec.BooleanValue ENABLE_SACRED_VERDICT;
@@ -1673,10 +1672,10 @@ public final class ReliquaryConfig {
 				.defineInRange("barrier_distance", 1.0D, 0.0D, 16.0D);
 		DIVINE_INTERVENTION_BARRIER_WIDTH = builder.comment("屏障宽度（格）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_width")
-				.defineInRange("barrier_width", 5.0D, 0.5D, 32.0D);
+				.defineInRange("barrier_width", 6.0D, 0.5D, 32.0D);
 		DIVINE_INTERVENTION_BARRIER_HEIGHT = builder.comment("屏障高度（格）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_height")
-				.defineInRange("barrier_height", 3.0D, 0.5D, 32.0D);
+				.defineInRange("barrier_height", 4.25D, 0.5D, 32.0D);
 		DIVINE_INTERVENTION_BARRIER_SECONDS = builder.comment("屏障持续时间（秒）")
 				.translation("config.summy_reliquary.option.divine_intervention.barrier_seconds")
 				.defineInRange("barrier_seconds", 15, 1, 600);
@@ -1686,9 +1685,6 @@ public final class ReliquaryConfig {
 		DIVINE_INTERVENTION_PROJECTILE_PERCENT = builder.comment("玩家投射物穿过屏障后的增伤（%）")
 				.translation("config.summy_reliquary.option.divine_intervention.player_projectile_damage_percent")
 				.defineInRange("player_projectile_damage_percent", 30.0D, 0.0D, 1000.0D);
-		DIVINE_INTERVENTION_EDGE_PARTICLES = builder.comment("屏障每游戏刻生成的边缘粒子数")
-				.translation("config.summy_reliquary.option.divine_intervention.barrier_edge_particles_per_tick")
-				.defineInRange("barrier_edge_particles_per_tick", 24, 0, 128);
 		DIVINE_INTERVENTION_COOLDOWN_SECONDS = builder.comment("主动技能冷却时间（秒）")
 				.translation("config.summy_reliquary.option.divine_intervention.cooldown_seconds")
 				.defineInRange("cooldown_seconds", 60, 0, 3600);
@@ -2072,19 +2068,15 @@ public final class ReliquaryConfig {
 	}
 
 	public static double divineInterventionBarrierWidth() {
-		return doubleOr(DIVINE_INTERVENTION_BARRIER_WIDTH, 5.0D);
+		return doubleOr(DIVINE_INTERVENTION_BARRIER_WIDTH, 6.0D);
 	}
 
 	public static double divineInterventionBarrierHeight() {
-		return doubleOr(DIVINE_INTERVENTION_BARRIER_HEIGHT, 3.0D);
+		return doubleOr(DIVINE_INTERVENTION_BARRIER_HEIGHT, 4.25D);
 	}
 
 	public static int divineInterventionBarrierTicks() {
 		return Math.max(1, intOr(DIVINE_INTERVENTION_BARRIER_SECONDS, 15)) * 20;
-	}
-
-	public static int divineInterventionEdgeParticles() {
-		return Math.max(0, intOr(DIVINE_INTERVENTION_EDGE_PARTICLES, 24));
 	}
 
 	public static double divineInterventionProjectileDamagePercent() {
