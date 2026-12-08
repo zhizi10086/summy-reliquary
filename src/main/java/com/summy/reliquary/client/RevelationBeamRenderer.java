@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.effect.HolyLightTimeline;
 import com.summy.reliquary.effect.VengefulSpirit;
@@ -243,9 +244,15 @@ public final class RevelationBeamRenderer {
 				shader.safeGetUniform("BodyHeight").set(draw.height());
 				shader.safeGetUniform("Vertical").set(draw.vertical());
 				shader.safeGetUniform("Demon").set(draw.kind() == BeamKind.DEMON_FLAME ? 1 : 0);
+				EffectPalette.bind(shader, switch (draw.vertical()) {
+					case 1, 3 -> Effect.SALVATION;
+					case 2 -> Effect.HOLY_LIGHT;
+					default -> draw.kind() == BeamKind.DEMON_FLAME ? Effect.DEMON_FLAME : Effect.REVELATION;
+				});
 				drawQuad(shader, draw.area());
 			}
 			if (!frame.flames().isEmpty()) {
+				EffectPalette.bind(spiritShader, Effect.VENGEFUL_SPIRIT);
 				WorldEffectDepth.bind(spiritShader);
 				spiritShader.safeGetUniform("InverseClip").set(frame.inverseClip());
 				for (Flame flame : frame.flames()) {

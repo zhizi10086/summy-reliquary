@@ -5,6 +5,7 @@ import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.Godhead;
 import com.summy.reliquary.effect.HolyLightEffect;
+import com.summy.reliquary.effect.HolyLightVisuals;
 import com.summy.reliquary.effect.RevelationBeam;
 import com.summy.reliquary.net.WeaponBurstMessage;
 import com.summy.reliquary.net.WeaponBurstMessage.Kind;
@@ -30,6 +31,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 天使线长矛的"幻影矛"（1.7.8）。
@@ -167,6 +171,9 @@ public class ThrownSpear extends AbstractArrow {
 		Vec3 facing = getDeltaMovement().normalize().scale(-1);
 		Entity recipient = target instanceof EnderDragonPart part ? part.getParent() : target;
 		LivingEntity primary = recipient instanceof LivingEntity living ? living : null;
+		// 直击可能杀死或移动实体。概率圣光使用撞击当时的脚底快照。
+		Vec3 lightCenter = primary == null ? impact : HolyLightVisuals.feet(primary);
+		double lightHeight = primary == null ? 1.8 : primary.getBoundingBox().getYsize();
 		Entity owner = getOwner();
 		DamageSource source = null;
 		if (owner instanceof Player player) {
@@ -202,7 +209,7 @@ public class ThrownSpear extends AbstractArrow {
 		recordImpact(result.getLocation());
 		markLanded();
 		playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
-		holyBurst(impact, primary, Kind.SPEAR_ENTITY, facing);
+		holyBurst(impact, primary, Kind.SPEAR_ENTITY, facing, lightCenter, lightHeight);
 	}
 
 	@Override
@@ -265,6 +272,11 @@ public class ThrownSpear extends AbstractArrow {
 	 * 在首次接触点播放撞闪，并结算爆发和独立的概率圣光。
 	 */
 	private void holyBurst(Vec3 center, LivingEntity primary, Kind kind, Vec3 normal) {
+		holyBurst(center, primary, kind, normal, center, 1.8);
+	}
+
+	private void holyBurst(Vec3 center, LivingEntity primary, Kind kind, Vec3 normal,
+			Vec3 lightCenter, double lightHeight) {
 		if (burstDone || center == null) {
 			return;
 		}
@@ -281,22 +293,29 @@ public class ThrownSpear extends AbstractArrow {
 		if (damage <= 0.0F) {
 			return;
 		}
-		double innerRadius = ReliquaryConfig.holyLightRadius();
 		float bonus = HolyLightEffect.rollSpearImpact(caster) ? damage * 0.5F : 0.0F;
-		if (bonus > 0.0F) com.summy.reliquary.effect.HolyLightVisuals.spearImpact(serverLevel, center);
-		float secondaryBonus = bonus * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
-		// 实体直击点可能属于龙的部件，因此主目标独立结算，再在范围内跳过父实体。
+		if (bonus > 0.0F) HolyLightVisuals.spearImpact(serverLevel, lightCenter, lightHeight);
+		// 同时落在两个范围的目标仍合并成一次真伤，避免重复过盾和触发命中。
+		var amounts = new LinkedHashMap<LivingEntity, Float>();
 		if (primary != null && Godhead.isAuraTarget(caster, primary)) {
-			RevelationBeam.applyTrueDamage(serverLevel, caster, primary, damage + bonus, "holy_light_burst", true);
+			amounts.put(primary, damage + bonus);
 		}
+		addSplash(serverLevel, caster, primary, center, radius, damage, amounts);
+		float secondaryBonus = bonus * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
+		addSplash(serverLevel, caster, primary, lightCenter, ReliquaryConfig.holyLightRadius(),
+				secondaryBonus, amounts);
+		amounts.forEach((target, amount) ->
+				RevelationBeam.applyTrueDamage(serverLevel, caster, target, amount, "holy_light_burst", true));
+	}
+
+	private static void addSplash(ServerLevel level, ServerPlayer caster, LivingEntity primary, Vec3 center,
+			double radius, float damage, Map<LivingEntity, Float> amounts) {
+		if (damage <= 0.0F) return;
 		AABB area = new AABB(center, center).inflate(radius);
-		for (LivingEntity target : serverLevel.getEntitiesOfClass(LivingEntity.class, area,
+		for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
 				entity -> entity != primary && Godhead.isAuraTarget(caster, entity))) {
-			double distanceSquared = target.getBoundingBox().distanceToSqr(center);
-			if (distanceSquared <= radius * radius) {
-				float amount = damage + (innerRadius > 0 && distanceSquared <= innerRadius * innerRadius
-						? secondaryBonus : 0.0F);
-				RevelationBeam.applyTrueDamage(serverLevel, caster, target, amount, "holy_light_burst", true);
+			if (target.getBoundingBox().distanceToSqr(center) <= radius * radius) {
+				amounts.merge(target, damage, Float::sum);
 			}
 		}
 	}

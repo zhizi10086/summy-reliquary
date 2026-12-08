@@ -3,6 +3,7 @@ package com.summy.reliquary.client;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.WeaponBurstMessage;
 import net.minecraft.client.Minecraft;
@@ -124,6 +125,8 @@ public final class WeaponBurstRenderer {
 				shader.safeGetUniform("Timing").set(drawEffect.age(), (float) effect.radius(),
 						drawEffect.self() ? 1F : 0F, effect.seed());
 				shader.safeGetUniform("Effect").set(effect.kind().ordinal());
+				EffectPalette.bind(shader, effect.kind() == WeaponBurstMessage.Kind.SHADOW_FINISHER
+						? Effect.SHADOW_FINISHER : Effect.SPEAR_IMPACT);
 				RevelationBeamRenderer.drawQuad(shader, drawEffect.area());
 			}
 		} finally {

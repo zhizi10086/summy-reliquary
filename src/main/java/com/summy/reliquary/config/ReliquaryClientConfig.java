@@ -2,6 +2,11 @@ package com.summy.reliquary.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 /** 保存本机的特效设置，联机时仍可由玩家自行修改。 */
 public final class ReliquaryClientConfig {
 	public static final double MIN_SPEED = 0.1;
@@ -17,6 +22,57 @@ public final class ReliquaryClientConfig {
 
 	private static final ForgeConfigSpec.BooleanValue BEAM_FIRST_PERSON_FLASH;
 	private static final ForgeConfigSpec.BooleanValue BEAM_FULL_FLASH;
+
+	public enum Effect {
+		SACRED_VERDICT("#FFF5E0", "#EAA542"),
+		DIVINE_BARRIER("#FFF3CB", "#C88935"),
+		REVELATION("#FFFFFF", "#EFC45C"),
+		DEMON_FLAME("#FF7357", "#8A132D"),
+		HOLY_LIGHT("#FFFFFF", "#C0E8FF"),
+		SALVATION("#FFFFFF", "#79CBEA"),
+		HEX_SEAL("#CA9CFF", "#4A197F"),
+		RETREAT_MIST("#BB9EFF", "#492B77"),
+		VENGEFUL_SPIRIT("#FF9696", "#A01D39"),
+		SPEAR_IMPACT("#FFF7DD", "#EFA848"),
+		SHADOW_FINISHER("#DEB4FF", "#7228A5");
+
+		private final String main;
+		private final String accent;
+
+		Effect(String main, String accent) {
+			this.main = main;
+			this.accent = accent;
+		}
+
+		public String key() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+	}
+
+	private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
+	private static final Map<Effect, Colors> COLORS = new EnumMap<>(Effect.class);
+
+	public record Palette(boolean enabled, int main, int accent) {
+	}
+
+	private record Colors(ForgeConfigSpec.BooleanValue enabled, ForgeConfigSpec.ConfigValue<String> main,
+			ForgeConfigSpec.ConfigValue<String> accent) {
+	}
+
+	public static Palette palette(Effect effect) {
+		Colors colors = COLORS.get(effect);
+		return SPEC.isLoaded()
+				? new Palette(colors.enabled().get(), rgb(colors.main().get()), rgb(colors.accent().get()))
+				: new Palette(false, rgb(effect.main), rgb(effect.accent));
+	}
+
+	public static boolean isColor(Object value) {
+		return value instanceof String color && HEX_COLOR.matcher(color).matches();
+	}
+
+	public static int rgb(String hex) {
+		return Integer.parseInt(hex.substring(1), 16);
+	}
 
 	static {
 		var builder = new ForgeConfigSpec.Builder();
@@ -36,6 +92,21 @@ public final class ReliquaryClientConfig {
 		BEAM_FULL_FLASH = builder.comment("启示之光与恶魔之焰发射时使用第三人称满亮度爆闪。仅影响本机画面。\n警告：近距离爆闪可能引起不适。")
 				.translation("config.summy_reliquary.option.effects.beam_full_flash")
 				.define("beam_full_flash", false);
+		builder.translation("config.summy_reliquary.group.effects.colors").push("colors");
+		for (Effect effect : Effect.values()) {
+			builder.translation("config.summy_reliquary.group.effects.colors." + effect.key()).push(effect.key());
+			var enabled = builder.comment("启用此特效的自定义双色，仅影响本机画面。")
+					.translation("config.summy_reliquary.option.effects.colors.enabled").define("enabled", false);
+			var main = builder.comment("光核和较亮区域的颜色，格式为 #RRGGBB。")
+					.translation("config.summy_reliquary.option.effects.colors.main")
+					.define("main", effect.main, ReliquaryClientConfig::isColor);
+			var accent = builder.comment("余光和较暗区域的颜色，格式为 #RRGGBB。")
+					.translation("config.summy_reliquary.option.effects.colors.accent")
+					.define("accent", effect.accent, ReliquaryClientConfig::isColor);
+			COLORS.put(effect, new Colors(enabled, main, accent));
+			builder.pop();
+		}
+		builder.pop();
 		builder.pop();
 		SPEC = builder.build();
 	}

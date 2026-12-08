@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform sampler2D SceneColor;
 uniform vec2 Size;
@@ -27,6 +29,11 @@ void main() {
         shaded = mix(shaded, vec3(0.13, 0.055, 0.24), Tint * 0.31);
         float vignette = smoothstep(0.27, 1.0, length(d * vec2(1.25, 1.55)));
         shaded = mix(shaded, vec3(0.085, 0.021, 0.15), Tint * vignette * 0.50);
+        if (UsePalette != 0) {
+            vec3 dye = paletteColor(.22 + .27 * Tint);
+            shaded = scene.rgb * mix(vec3(1.0), vec3(.32) + .26 * dye, Tint);
+            shaded = mix(shaded, .24 * dye, Tint * (.31 + .35 * vignette));
+        }
         fragColor = vec4(shaded, scene.a);
         return;
     }
@@ -36,5 +43,5 @@ void main() {
         float radius = length(vec2(effectUv.x - 2.0, effectUv.y));
         intensity *= 1.0 - smoothstep(0.0, 1.0, radius);
     }
-    fragColor = vec4(effectColor.rgb * intensity, 0.0);
+    fragColor = palettePremultiplied(vec4(effectColor.rgb * intensity, 0.0));
 }

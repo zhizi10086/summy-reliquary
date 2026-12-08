@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform mat4 InverseClip;
 uniform vec3 Origin;
@@ -101,5 +103,5 @@ void main() {
         peakCore = max(peakCore, energy.y);
     }
     float white = smoothstep(.23, .89, peakCore) * .76;
-    fragColor = mix(total, vec4(1.0, .93, .93, 1.0), white);
+    fragColor = palettePremultiplied(mix(total, vec4(1.0, .93, .93, 1.0), white));
 }

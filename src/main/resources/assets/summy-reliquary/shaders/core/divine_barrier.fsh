@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform mat4 InverseClip;
 uniform vec3 Center;
@@ -248,7 +250,7 @@ vec4 shadeSurface(vec2 p, float phase, float outline, float softPixel, float lod
     light += gold * (halo * appears * .10 + rimSpark * .48);
     light += ivory * (edgeLight + inside * (.48 * impact.x + impact.y)) * Timing.z;
     light += gold * halo * impact.x * .16 * Timing.z;
-    return vec4(vec3(.53,.40,.22) * tintAlpha + light, tintAlpha);
+    return palettePremultiplied(vec4(vec3(.53,.40,.22) * tintAlpha + light, tintAlpha));
 }
 
 void main() {
@@ -293,7 +295,7 @@ void main() {
         vec2 rimPoint = (localOrigin + localRay * rimHit).xy;
         float edgeNoise = noise(rimPoint * 4.6 + Timing.x * .052);
         float glow = smoothstep(0.0, 2.1, phase) * Timing.z;
-        vec4 rim = vec4(mix(gold, ivory, .61) * (.52 + .16 * edgeNoise) * glow, .13 * glow);
+        vec4 rim = palettePremultiplied(vec4(mix(gold, ivory, .61) * (.52 + .16 * edgeNoise) * glow, .13 * glow));
         if (showFar && rimHit >= hits.y) {
             behindFar = over(rim, behindFar);
         } else if (showNear && rimHit >= hits.x) {

@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform mat4 InverseClip;
 uniform vec3 Center;
@@ -271,5 +273,5 @@ void main() {
         impactBurst(tick, eyeLight * (firstPerson ? .75 : 1.));
     }
     color /= 1. + .37 * max(color - .67, vec3(0.));
-    fragColor = vec4(clamp(color, 0., 1.), opacity);
+    fragColor = palettePremultiplied(vec4(clamp(color, 0., 1.), opacity));
 }

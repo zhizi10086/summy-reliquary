@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform mat4 InverseClip;
 uniform vec3 Center;
@@ -106,7 +108,7 @@ void main() {
     float sceneDepth = texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), 0).r;
     if (sparkDepth >= -1.0) {
         if (sparkDepth * 0.5 + 0.5 >= sceneDepth) discard;
-        fragColor = vec4(clamp(sparkLight(), 0.0, 1.0), 0.0);
+        fragColor = palettePremultiplied(vec4(clamp(sparkLight(), 0.0, 1.0), 0.0));
         return;
     }
 
@@ -123,7 +125,7 @@ void main() {
     if (Age < 0.0) {
         if (along <= 0.0 || distance > 4.0 || obstruction >= 0.45) discard;
         float pixel = length(dFdx(ray)) * along / scale;
-        fragColor = vec4(windupLight(plane, distance, obstruction, pixel), 0.0);
+        fragColor = palettePremultiplied(vec4(windupLight(plane, distance, obstruction, pixel), 0.0));
         return;
     }
     float white = 0.0;
@@ -198,5 +200,5 @@ void main() {
     vec3 hot = clamp(white, 0.0, 1.0) * vec3(1.0, 1.0, 0.997);
     vec3 warm = clamp(gold, 0.0, 1.0) * vec3(1.0, 0.78, 0.50);
     vec3 cold = clamp(cool, 0.0, 1.0) * vec3(0.0, 0.30, 1.0);
-    fragColor = vec4(1.0 - (1.0 - hot) * (1.0 - warm) * (1.0 - cold), 0.0);
+    fragColor = palettePremultiplied(vec4(1.0 - (1.0 - hot) * (1.0 - warm) * (1.0 - cold), 0.0));
 }
