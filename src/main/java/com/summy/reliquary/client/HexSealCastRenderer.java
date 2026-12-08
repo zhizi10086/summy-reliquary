@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.effect.HexSeal;
@@ -238,6 +239,7 @@ public final class HexSealCastRenderer {
 							GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
 					scene.bindWrite(false);
 					shader.setSampler("SceneColor", snapshot.getColorTextureId());
+					EffectPalette.bind(shader, Effect.HEX_SEAL);
 					shader.safeGetUniform("Pass").set(1);
 					shader.safeGetUniform("Tint").set(frame.tint());
 					shader.safeGetUniform("Distortion").set(frame.distortion());
@@ -248,11 +250,13 @@ public final class HexSealCastRenderer {
 				if (!frame.light().isEmpty()) {
 					scene.bindWrite(false);
 					shader.setSampler("SceneDepth", snapshot.getDepthTextureId());
+					boolean colored = EffectPalette.bind(shader, Effect.HEX_SEAL);
 					shader.safeGetUniform("Pass").set(0);
 					shader.apply();
 					RenderSystem.enableBlend();
 					RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-					RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
+					RenderSystem.blendFuncSeparate(GL11.GL_ONE,
+							colored ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
 					submit(frame.light());
 				}
 			} finally {

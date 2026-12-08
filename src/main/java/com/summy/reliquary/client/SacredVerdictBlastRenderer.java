@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.net.SacredVerdictBlastMessage;
@@ -286,11 +287,13 @@ public final class SacredVerdictBlastRenderer {
 	}
 
 	private static void applyBlend() {
+		boolean colored = EffectPalette.bind(shader, Effect.SACRED_VERDICT);
 		shader.apply();
 		// 逐通道提亮场景，保留目标的 Alpha。
 		RenderSystem.enableBlend();
 		RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-		RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
+		RenderSystem.blendFuncSeparate(GL11.GL_ONE,
+				colored ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
 	}
 
 	private static void quad(com.mojang.blaze3d.vertex.BufferBuilder buffer, Vector4f area, float depth,

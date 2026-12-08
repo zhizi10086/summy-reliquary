@@ -35,8 +35,12 @@ public final class HolyLightVisuals {
 				target == null ? -1 : target.getId(), target == null ? null : target.getUUID(), from, to, 0, 0));
 	}
 
-	/** 投枪附带的圣光固定在撞击点，余波不会再次生成落光。 */
-	public static void spearImpact(ServerLevel level, Vec3 point) {
-		strike(level, null, point.add(0, TOP_LIFT + 1.8, 0), point);
+	/** 投枪圣光使用撞击时的脚底快照，避免直击后追踪已经位移的实体。 */
+	public static void spearImpact(ServerLevel level, Vec3 point, double height) {
+		strike(level, null, point.add(0, TOP_LIFT + height, 0), point);
+	}
+
+	public static Vec3 feet(LivingEntity target) {
+		return new Vec3(target.getX(), target.getBoundingBox().minY, target.getZ());
 	}
 }

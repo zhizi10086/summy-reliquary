@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D SceneDepth;
 uniform mat4 InverseClip;
 uniform vec3 Origin;
@@ -381,7 +383,7 @@ void main() {
         vec2 layers = clamp(verticalLight(ray, surface)*Flash, 0.0, 1.0);
         vec3 color = vec3(1.0, 1.0, 0.995)*layers.x
             + vec3(0.96, 0.987, 1.0)*layers.y*(1.0-layers.x);
-        fragColor = vec4(color, layers.x+layers.y*(1.0-layers.x));
+        fragColor = palettePremultiplied(vec4(color, layers.x+layers.y*(1.0-layers.x)));
         return;
     }
     surface = bodySurface(ray, surface);
@@ -408,5 +410,5 @@ void main() {
     float brightest = max(max(emission.r, emission.g), emission.b);
     float coverage = brightest * (View == 0 ? 1.0 : 0.84);
     vec3 flame = opacity * vec3(0.39, 0.014, 0.026);
-    fragColor = vec4(emission + (1.0 - coverage) * flame, coverage + (1.0 - coverage) * opacity);
+    fragColor = palettePremultiplied(vec4(emission + (1.0 - coverage) * flame, coverage + (1.0 - coverage) * opacity));
 }

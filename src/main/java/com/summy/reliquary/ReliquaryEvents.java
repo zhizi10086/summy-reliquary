@@ -1044,10 +1044,8 @@ public final class ReliquaryEvents {
 	 * 1.8.6：真伤「命中后清帧」—— 本模组的真伤命中后不再给受害者留保护帧
 	 * （否则下一次真伤会被上一次留下的无敌帧吞掉，表现为"连打同一目标伤害不足额"）。
 	 *
-	 * <p>放在 {@code LOWEST}：要排在其它无敌帧处理之后执行，保证最终写进字段的是 0。
-	 * Kilt / Connector 侧事件早于原版写字段 → 交给玩家 tick 末尾清
-	 * （见 {@code CombatTuning.applyFabricClear}）。开关
-	 * {@code [combat] clear_iframes_after_true_damage}（默认 true，关掉恢复旧行为）。
+	 * <p>在 LOWEST 覆盖本次伤害容器的窗口，原版随后把该值写入实体。
+	 * {@code [combat] clear_iframes_after_true_damage} 默认开启。
 	 */
 	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
 	public static void onLivingHurtClearTrueDamageIframes(LivingIncomingDamageEvent event) {
@@ -1062,7 +1060,8 @@ public final class ReliquaryEvents {
 		if (!com.summy.reliquary.effect.HolyLightEffect.isTrueDamage(event.getSource())) {
 			return;
 		}
-		com.summy.reliquary.effect.CombatTuning.clearIframesAfterHit(event.getEntity());
+		// 此事件先于原版写受伤窗口，直接设置本次伤害容器的窗口。
+		event.setInvulnerabilityTicks(0);
 	}
 
 	/**

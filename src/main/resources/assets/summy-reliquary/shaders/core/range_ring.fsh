@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <summy_reliquary_palette.glsl>
+
 uniform sampler2D TranslucentDepth;
 uniform int BehindTerrain;
 
@@ -12,5 +14,5 @@ void main() {
         float depth = texelFetch(TranslucentDepth, ivec2(gl_FragCoord.xy), 0).r;
         if (gl_FragCoord.z <= depth) discard;
     }
-    fragColor = vertexColor;
+    fragColor = paletteStraight(vertexColor, paletteEnergy(vertexColor.rgb) * sqrt(vertexColor.a));
 }

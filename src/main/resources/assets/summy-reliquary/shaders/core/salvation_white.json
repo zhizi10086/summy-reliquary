@@ -15,6 +15,9 @@
     }
   ],
   "uniforms": [
+    { "name": "UsePalette", "type": "int", "count": 1, "values": [0] },
+    { "name": "PaletteMain", "type": "float", "count": 3, "values": [1, 1, 1] },
+    { "name": "PaletteAccent", "type": "float", "count": 3, "values": [1, 1, 1] },
     {
       "name": "SceneClip",
       "type": "matrix4x4",

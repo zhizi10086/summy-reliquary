@@ -125,7 +125,7 @@ public final class HolyLightEffect {
 			this.tick = tick;
 			this.level = attacker.serverLevel();
 			this.from = columnTop(target);
-			this.to = columnBottom(target);
+			this.to = HolyLightVisuals.feet(target);
 			this.msgId = msgId;
 			this.direct = direct;
 			this.baseline = baseline;
@@ -226,7 +226,7 @@ public final class HolyLightEffect {
 		Entity entity = level.getEntity(attack.target);
 		LivingEntity primary = entity instanceof LivingEntity living && living.isAlive() ? living : null;
 		Vec3 top = primary != null ? columnTop(primary) : attack.from;
-		Vec3 center = primary != null ? columnBottom(primary) : attack.to;
+		Vec3 center = primary != null ? HolyLightVisuals.feet(primary) : attack.to;
 		double radius = ReliquaryConfig.holyLightRadius();
 		float secondaryDamage = damage * ReliquaryConfig.holyLightSecondaryPercent() / 100.0F;
 		DamageSource source = holyLightSource(level, attacker);
@@ -279,11 +279,6 @@ public final class HolyLightEffect {
 	/** 光柱起点：目标碰撞箱顶部 + 7 格 */
 	private static Vec3 columnTop(LivingEntity target) {
 		return new Vec3(target.getX(), target.getBoundingBox().maxY + HolyLightVisuals.TOP_LIFT, target.getZ());
-	}
-
-	/** 光柱终点：目标碰撞箱底部 */
-	private static Vec3 columnBottom(LivingEntity target) {
-		return new Vec3(target.getX(), target.getBoundingBox().minY, target.getZ());
 	}
 
 	// ==================== 工具 ====================

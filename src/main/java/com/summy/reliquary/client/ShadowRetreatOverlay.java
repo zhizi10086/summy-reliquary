@@ -1,5 +1,7 @@
 package com.summy.reliquary.client;
 
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
+import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.effect.DemonShadow;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -50,13 +52,15 @@ final class ShadowRetreatOverlay implements LayeredDraw.Layer {
 		int marginX = Math.max(RINGS, width / 7);
 		int marginY = Math.max(RINGS, height / 5);
 		// 四角只画一层，边缘缓慢衰减，画面中央保持原色。
+		var palette = ReliquaryClientConfig.palette(Effect.RETREAT_MIST);
 		for (int ring = 0; ring < RINGS; ring++) {
 			int x0 = marginX * ring / RINGS;
 			int x1 = marginX * (ring + 1) / RINGS;
 			int y0 = marginY * ring / RINGS;
 			int y1 = marginY * (ring + 1) / RINGS;
 			float fade = 1 - ring / (float) RINGS;
-			int color = (Math.round(peak * fade * fade) << 24) | EDGE_RGB;
+			int rgb = palette.enabled() ? EffectPalette.color(palette.main(), palette.accent(), fade * .42F) : EDGE_RGB;
+			int color = (Math.round(peak * fade * fade) << 24) | rgb;
 			graphics.fill(x0, y0, width - x0, y1, color);
 			graphics.fill(x0, height - y1, width - x0, height - y0, color);
 			graphics.fill(x0, y1, x1, height - y1, color);

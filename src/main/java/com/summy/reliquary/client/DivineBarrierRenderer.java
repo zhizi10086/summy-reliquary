@@ -3,6 +3,7 @@ package com.summy.reliquary.client;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.DivineBarrierMessage;
 import net.minecraft.client.Minecraft;
@@ -142,6 +143,7 @@ public final class DivineBarrierRenderer {
 			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 			RenderSystem.disableDepthTest();
 			RenderSystem.depthMask(false);
+			EffectPalette.bind(shader, Effect.DIVINE_BARRIER);
 			for (Draw drawBarrier : frame.draws()) {
 				Barrier barrier = drawBarrier.barrier();
 				var shape = barrier.snapshot.shape();

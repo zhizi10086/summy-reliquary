@@ -10,6 +10,7 @@ import org.joml.Matrix4f;
 import java.util.SequencedMap;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -84,6 +85,7 @@ public final class SalvationWhiteLayer extends RenderType {
 	/** 等光影世界渲染结束，再按云层之前的深度覆盖模型。 */
 	static void draw(RenderTarget scene, Matrix4f clip, RenderTarget depth) {
 		if (!queued) return;
+		EffectPalette.bind(shader, Effect.SALVATION);
 		shader.safeGetUniform("SceneClip").set(clip);
 		WorldEffectDepth.draw(scene, depth, () -> {
 			var textures = Minecraft.getInstance().getTextureManager();

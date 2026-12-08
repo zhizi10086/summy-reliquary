@@ -1,6 +1,8 @@
 package com.summy.reliquary.client.config;
 
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.client.EffectPalette;
+import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.client.config.ReliquaryConfigEntries.Entry;
 import com.summy.reliquary.client.config.ReliquaryConfigEntries.Group;
 import net.minecraft.client.Minecraft;
@@ -53,6 +55,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	private final List<Row> rows = new ArrayList<>();
 	private final List<Label> labels = new ArrayList<>();
 	private Group selected;
+	private int palettePreviewY;
 	private Palette palette = NEUTRAL;
 	private EditBox search;
 	private Button apply;
@@ -201,6 +204,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		rows.clear();
 		labels.clear();
 		int y = 5;
+		palettePreviewY = -1;
 		int textLeft = contentLeft + 10;
 		int bodyWidth = right - contentLeft - 22;
 		up.visible = query.isBlank() && selected.path().size() > 1 && !(narrow && showNavigation);
@@ -214,6 +218,10 @@ public final class ReliquaryConfigScreen extends Screen {
 			if (description != null) {
 				if (selected.children().isEmpty()) groupTooltip = description;
 				else y = label(textLeft, y, description, bodyWidth, MUTED) + 8;
+			}
+			if (selected.path().size() == 3 && selected.path().subList(0, 2).equals(List.of("effects", "colors"))) {
+				palettePreviewY = y;
+				y += 42;
 			}
 			for (Entry entry : selected.entries()) y = addEntry(entry, y, bodyWidth);
 			for (Group child : selected.children()) {
@@ -302,7 +310,9 @@ public final class ReliquaryConfigScreen extends Screen {
 			Draft pending = drafts.get(entry);
 			field.setValue(pending != null && pending.text() != null ? pending.text() : String.valueOf(current));
 			field.setResponder(value -> {
-				Object parsed = entry.parseNumber(value);
+				Object parsed = current instanceof String
+						? (entry.accepts(value) ? value : null)
+						: entry.parseNumber(value);
 				field.setTextColor(parsed == null ? ERROR : TEXT);
 				stage(entry, new Draft(value, parsed));
 			});
@@ -641,6 +651,7 @@ public final class ReliquaryConfigScreen extends Screen {
 						&& mouseY >= bodyTop && mouseY < contentTop) tooltip = groupTooltip;
 			}
 			graphics.enableScissor(contentLeft, contentTop, right, bodyBottom);
+			if (palettePreviewY >= 0) renderPalettePreview(graphics);
 			for (Row row : rows) {
 				int y = contentTop + row.y() - scroll;
 				if (y + row.height() < contentTop || y > bodyBottom) continue;
@@ -708,6 +719,36 @@ public final class ReliquaryConfigScreen extends Screen {
 			graphics.drawString(font, line, left + 2, y, invalidCount > 0 || saveFailed ? ERROR : MUTED, false);
 			y += font.lineHeight;
 		}
+	}
+
+	private void renderPalettePreview(GuiGraphics graphics) {
+		var colorEntries = selected.entries();
+		boolean custom = Boolean.TRUE.equals(displayValue(colorEntries.get(0)));
+		Entry mainEntry = colorEntries.get(1);
+		Entry accentEntry = colorEntries.get(2);
+		int main = previewColor(mainEntry, custom);
+		int accent = previewColor(accentEntry, custom);
+		int x = contentLeft + 10;
+		int end = right - 12;
+		int y = contentTop + palettePreviewY - scroll;
+		graphics.drawString(font, tr(custom ? "palette_preview" : "palette_original"), x, y, TEXT, false);
+		int length = end - x;
+		for (int offset = 0; offset < length; offset++) {
+			float energy = offset / (float) Math.max(1, length - 1);
+			int color = EffectPalette.color(main, accent, energy);
+			int column = x + offset;
+			int background = (offset / 8) % 2 == 0 ? 0xFFC4C5CA : 0xFF81838D;
+			graphics.fill(column, y + 13, column + 1, y + 35, background);
+			graphics.fill(column, y + 13, column + 1, y + 24, 0xFF000000 | color);
+			graphics.fill(column, y + 24, column + 1, y + 35,
+					Math.round((.17F + .68F * energy) * 255F) << 24 | color);
+		}
+	}
+
+	private int previewColor(Entry entry, boolean custom) {
+		Object color = custom ? displayValue(entry) : entry.spec().getDefault();
+		String hex = ReliquaryClientConfig.isColor(color) ? (String) color : (String) entry.currentValue();
+		return ReliquaryClientConfig.rgb(hex);
 	}
 
 	private static Component description(String translation) {

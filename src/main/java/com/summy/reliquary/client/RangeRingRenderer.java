@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.effect.DemonShadow;
 import com.summy.reliquary.effect.SalvationDomain;
@@ -113,10 +114,12 @@ final class RangeRingRenderer extends RenderType {
 			}
 		}
 
+		EffectPalette.bind(shader, Effect.SALVATION);
 		BUFFERS.endBatch(RINGS);
 
 		if (frame.mist()) {
 			ShadowRetreatMist.render(BUFFERS.getBuffer(RETREAT), matrix, camera, partial);
+			EffectPalette.bind(shader, Effect.RETREAT_MIST);
 			BUFFERS.endBatch(RETREAT);
 		}
 	}
