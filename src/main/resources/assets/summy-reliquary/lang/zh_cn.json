@@ -825,7 +825,6 @@
   "config.summy_reliquary.option.divine_intervention.barrier_width": "神圣干预 · 屏障宽度",
   "config.summy_reliquary.option.divine_intervention.barrier_height": "神圣干预 · 屏障高度",
   "config.summy_reliquary.option.divine_intervention.barrier_seconds": "神圣干预 · 屏障持续时间",
-  "config.summy_reliquary.option.divine_intervention.barrier_edge_particles_per_tick": "神圣干预 · 屏障每游戏刻生成的边缘粒子数",
   "config.summy_reliquary.option.divine_intervention.player_projectile_damage_percent": "神圣干预 · 玩家投射物穿过屏障后的增伤",
   "config.summy_reliquary.option.divine_intervention.cooldown_seconds": "神圣干预 · 主动技能冷却时间",
   "config.summy_reliquary.option.sacred_verdict.enable_sacred_verdict": "启用神圣裁决",

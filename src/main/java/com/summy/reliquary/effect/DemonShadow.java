@@ -23,6 +23,7 @@ public final class DemonShadow {
 	private static final String COOLDOWN = "cooldown";
 	private static final String TARGET = "target";
 	private static final String DIMENSION = "dimension";
+	private static final String MIST_STOPPED = "mist_stopped";
 
 	private DemonShadow() {
 	}
@@ -40,6 +41,8 @@ public final class DemonShadow {
 		void summyReliquary$retreatTarget(int id);
 		int summyReliquary$finishedRetreatTarget();
 		void summyReliquary$finishRetreat(int id);
+		boolean summyReliquary$retreatRestricted();
+		void summyReliquary$retreatRestricted(boolean restricted);
 	}
 
 	public static boolean hidden(LivingEntity entity) {
@@ -98,14 +101,16 @@ public final class DemonShadow {
 			double dz = player.getZ() - target.getZ();
 			inCircle = dx * dx + dz * dz <= RETREAT_RADIUS * RETREAT_RADIUS;
 		}
-		// 走完撤离限制即可停雾，环境亮度只决定此时能不能回隐。
-		boolean escaped = able && target != null && remaining == 0 && !inCircle;
+		// 第一次出圈就结束本次喷雾。折返仍受距离和冷却限制。
+		if (able && target != null && !inCircle) {
+			retreat.putBoolean(MIST_STOPPED, true);
+		}
 		boolean robe = eligible(player, able) && remaining == 0 && !inCircle;
-		// 亮处停雾后仍保留撤离目标，直到真正回隐，避免折返时在圈内入隐。
 		if (robe || (remaining == 0 && target == null)) {
 			data.remove(RETREAT);
 		}
-		if (escaped) {
+		state.summyReliquary$retreatRestricted(able && target != null && !robe);
+		if (target != null && retreat.getBoolean(MIST_STOPPED)) {
 			state.summyReliquary$finishRetreat(target.getId());
 		} else if (able && target != null) {
 			state.summyReliquary$retreatTarget(target.getId());
@@ -131,6 +136,7 @@ public final class DemonShadow {
 	static void breakRobe(ServerPlayer player, LivingEntity target) {
 		CompoundTag retreat = new CompoundTag();
 		retreat.putInt(COOLDOWN, RETREAT_TICKS);
+		((State) player).summyReliquary$retreatTarget(-1);
 		if (target.isAlive() && !target.isRemoved() && target.level() == player.level()) {
 			retreat.putUUID(TARGET, target.getUUID());
 			retreat.putString(DIMENSION, target.level().dimension().location().toString());

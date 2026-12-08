@@ -137,6 +137,8 @@ public final class ReliquaryConfigMigration {
 		int removed = 0;
 		for (String path : new String[] {oldDarkness, groupedDarkness,
 				"shadow_dash.sacrificial_duration_ticks", "shadow_dash.sacrificial_slash_multiplier",
+				"divine_intervention.barrier_edge_particles_per_tick",
+				"covenants_and_weapons.covenants.divine_intervention.barrier_edge_particles_per_tick",
 				"covenants_and_weapons.weapons.legacy"}) {
 			if (config.contains(path)) {
 				config.remove(path);

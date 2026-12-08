@@ -112,7 +112,10 @@ public final class SummyReliquaryClient {
 		public static void onRegisterShaders(RegisterShadersEvent event) throws java.io.IOException {
 			SacredVerdictBlastRenderer.registerShader(event);
 			HexSealCastRenderer.registerShaders(event);
+			DivineBarrierRenderer.registerShader(event);
 			RevelationBeamRenderer.registerShader(event);
+			WorldEffectDepth.registerShader(event);
+			RangeRingRenderer.registerShader(event);
 			SalvationWhiteLayer.registerShader(event);
 		}
 
@@ -132,6 +135,7 @@ public final class SummyReliquaryClient {
 			ClientRenderHooks.holyLightSink = HolyLightClient::receive;
 			ClientRenderHooks.verdictBlastSink = SacredVerdictBlastRenderer::receive;
 			ClientRenderHooks.hexSealCastSink = HexSealCastRenderer::receive;
+			ClientRenderHooks.divineBarrierSink = DivineBarrierRenderer::receive;
 			// 恶魔交易签约：播一次"不死图腾动画"，但贴图换成五芒星（1.5.9）
 			ClientRenderHooks.itemActivationSink = () -> Minecraft.getInstance().gameRenderer
 					.displayItemActivation(new net.minecraft.world.item.ItemStack(

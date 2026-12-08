@@ -5569,6 +5569,17 @@ public final class ForgeDevCheck {
 							pitchedUpBasis[2], 2.5D, 1.5D,
 							outsideCenter.add(pitchedUpBasis[0].scale(-2.0D)),
 							outsideCenter.add(pitchedUpBasis[0].scale(2.0D)));
+			Vec3 wing = pitchedUpBasis[1].scale(2.4D);
+			boolean curvedWingHit = com.summy.reliquary.effect.DivineIntervention
+					.barrierSegmentHitsForTest(segmentCenter, pitchedUpBasis[0], pitchedUpBasis[1],
+							pitchedUpBasis[2], 2.5D, 1.5D,
+							wing.subtract(pitchedUpBasis[0].scale(0.6D)),
+							wing.subtract(pitchedUpBasis[0].scale(0.2D)));
+			Vec3 corner = pitchedUpBasis[1].scale(2.49D).add(pitchedUpBasis[2].scale(1.49D));
+			boolean roundedCornerMiss = !com.summy.reliquary.effect.DivineIntervention
+					.barrierSegmentHitsForTest(segmentCenter, pitchedUpBasis[0], pitchedUpBasis[1],
+							pitchedUpBasis[2], 2.5D, 1.5D,
+							corner.subtract(pitchedUpBasis[0]), corner.add(pitchedUpBasis[0]));
 			player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
 					player.getEyePosition().add(0.0D, 10.0D, 10.0D));
 			Vec3 expectedNormal = player.getLookAngle().normalize();
@@ -5600,7 +5611,7 @@ public final class ForgeDevCheck {
 							.dot(expectedNormal) > 0.999D
 					&& com.summy.reliquary.effect.DivineIntervention.barrierCenterForTest(player)
 							.distanceToSqr(expectedCenter) < 1.0E-6D
-					&& basisOrthonormal && angledPlaneHit && outsidePlaneMiss;
+					&& basisOrthonormal && angledPlaneHit && outsidePlaneMiss && curvedWingHit && roundedCornerMiss;
 			int seedScansAfterFirst = com.summy.reliquary.effect.DivineIntervention
 					.projectileSeedScanCountForTest();
 			boolean firstSeedOnly = seedScansAfterFirst == seedScansBefore + 1;
@@ -5634,6 +5645,10 @@ public final class ForgeDevCheck {
 			boolean fastFriendlyBoosted = friendlyFastArrow.isAlive()
 					&& friendlyFastArrow.getPersistentData().getInt(
 							com.summy.reliquary.effect.DivineIntervention.PROJECTILE_BOOST_TAG) == 1;
+			// 同一投射物重复遇到同一道屏障时只强化一次。
+			com.summy.reliquary.effect.DivineIntervention.tickServer(player.getServer());
+			boolean boostDeduplicated = friendlyFastArrow.getPersistentData().getInt(
+					com.summy.reliquary.effect.DivineIntervention.PROJECTILE_BOOST_TAG) == 1;
 
 			// 增伤必须同时覆盖事件金额与完整 hurt 管线；目标使用无甲、无抗性的测试牛。
 			net.minecraft.world.entity.animal.Cow projectileDamageTarget =
@@ -5713,7 +5728,7 @@ public final class ForgeDevCheck {
 					.indexedProjectileCountForTest(projectileLevel) == 0;
 			boolean projectileIndexOk = noBarrierSkipsSeedScan && noBarrierFastArrowSurvives
 					&& firstSeedOnly && reactivated && indexedBeforeTick >= 2
-					&& fastHostileBlocked && fastFriendlyBoosted
+					&& fastHostileBlocked && fastFriendlyBoosted && boostDeduplicated
 					&& divineProjectileDamageOk
 					&& leaveRemoved && reconcileRuns && indexReleased;
 			boolean interventionOk = Math.abs(reflected - 10.0F) < 0.25F
@@ -5911,14 +5926,11 @@ public final class ForgeDevCheck {
 					&& Math.abs(verticalConeBasis[0].dot(verticalConeBasis[1])) < 1.0E-4D
 					&& Math.abs(verticalConeBasis[0].dot(verticalConeBasis[2])) < 1.0E-4D
 					&& Math.abs(verticalConeBasis[1].dot(verticalConeBasis[2])) < 1.0E-4D;
-			boolean barrierDensityOk = com.summy.reliquary.effect.DivineIntervention
-					.edgeParticleCount(0, 5.0D, 3.0D) == 0
-					&& com.summy.reliquary.effect.DivineIntervention
-							.edgeParticleCount(8, 5.0D, 3.0D) == 24
-					&& com.summy.reliquary.effect.DivineIntervention
-							.edgeParticleCount(24, 5.0D, 3.0D) == 24
-					&& com.summy.reliquary.effect.DivineIntervention
-							.edgeParticleCount(8, 8.0D, 5.0D) == 39;
+			var defaultShield = new com.summy.reliquary.effect.DivineBarrierShape(Vec3.ZERO,
+					new Vec3(0, 0, 1), new Vec3(1, 0, 0), new Vec3(0, 1, 0), 3.0D, 2.125D,
+					com.summy.reliquary.effect.DivineBarrierShape.curvature(3.0D, 1.0D));
+			boolean barrierSizingOk = defaultShield.intersection(new Vec3(0, 2.124D, 1), new Vec3(0, 2.124D, -1)) != null
+					&& defaultShield.intersection(new Vec3(0, 2.126D, 1), new Vec3(0, 2.126D, -1)) == null;
 			boolean sacredOk = Math.abs(verdictBonus - 4.0F) < 0.05F
 					&& Math.abs(cappedVerdictBonus - verdictCapAtHit) < 0.05F
 					&& sacredMarkerExtendedOk && sacredMarkerRestored
@@ -6266,7 +6278,7 @@ public final class ForgeDevCheck {
 					&& lifeAllOk && smoothProgress && reachedAwaitingTimer && reviveOk && bossRevive
 					&& expiryOk && directDeathRespawnOk && expiredCleared && lifeEnds
 					&& screenOverlay && failureSourceOk && oathPressEdge
-					&& interventionOk && barrierDensityOk && sacredOk
+					&& interventionOk && barrierSizingOk && sacredOk
 					&& debtOk && hexOk && hexVisualOk && acquisitionOk && config;
 			log(String.format("誓约五件（2.3）：注册=%s、栏位=%d（应 1）、资源=%s/数据包=%s、伤害归类=%s/"
 							+ "SE 裁决排除标签=%s；"
@@ -6305,7 +6317,7 @@ public final class ForgeDevCheck {
 					staticAlpha, metAlpha, warningLow, warningHigh, screenOverlay,
 					failureSourceOk, failureInvulnerabilityTag, failureText,
 					oathPressEdge,
-					reflected, barrier, barrierDensityOk,
+					reflected, barrier, barrierSizingOk,
 					noBarrierFastArrowSurvives, fastHostileBlocked, fastFriendlyBoosted,
 					unboostedEvent.getAmount(), oneBoostEvent.getAmount(), twoBoostEvent.getAmount(),
 					10.0D, expectedOneBoost, expectedTwoBoosts,
@@ -6343,7 +6355,7 @@ public final class ForgeDevCheck {
 					+ " removal_parts=" + removalKilled + "/" + removalRespawn
 					+ " visuals=" + (screenOverlay && failureSourceOk)
 					+ " inputs=" + oathPressEdge
-					+ " intervention=" + (interventionOk && barrierDensityOk)
+					+ " intervention=" + (interventionOk && barrierSizingOk)
 					+ " verdict=" + sacredOk
 					+ " debt=" + debtOk
 					+ " hex=" + (hexOk && hexVisualOk)

@@ -1,0 +1,102 @@
+{
+  "vertex": "summy-reliquary:divine_barrier",
+  "fragment": "summy-reliquary:divine_barrier",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "SceneDepth"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "InverseClip",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Center",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Normal",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "RightAxis",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "UpAxis",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Shape",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Timing",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Impact0",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Impact1",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Impact2",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Impact3",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0
+      ]
+    }
+  ]
+}

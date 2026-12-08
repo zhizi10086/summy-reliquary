@@ -1,0 +1,7 @@
+{
+  "vertex": "summy-reliquary:world_effect_depth",
+  "fragment": "summy-reliquary:world_effect_depth",
+  "attributes": ["Position"],
+  "samplers": [{"name": "TranslucentDepth"}],
+  "uniforms": []
+}

@@ -1,15 +1,12 @@
 package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 import java.util.SequencedMap;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -88,27 +85,13 @@ public final class SalvationWhiteLayer extends RenderType {
 	static void draw(RenderTarget scene, Matrix4f clip, RenderTarget depth) {
 		if (!queued) return;
 		shader.safeGetUniform("SceneClip").set(clip);
-		int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-		int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-		try {
-			depth.bindWrite(false);
-			// ??????????????????????????
-			GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-					GL11.GL_TEXTURE_2D, scene.getColorTextureId(), 0);
-			// ??????????????????????????
+		WorldEffectDepth.draw(scene, depth, () -> {
 			var textures = Minecraft.getInstance().getTextureManager();
 			TEXTURES.forEach((layer, texture) -> {
 				shader.setSampler("Skin", textures.getTexture(texture));
 				BUFFERS.endBatch(layer);
 			});
-		} finally {
-			depth.bindWrite(false);
-			GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-					GL11.GL_TEXTURE_2D, depth.getColorTextureId(), 0);
-			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-		}
-		FIXED.values().forEach(ByteBufferBuilder::close);
+		});
 		FIXED.clear();
 		TEXTURES.clear();
 		queued = false;

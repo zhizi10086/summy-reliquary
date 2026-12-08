@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.LayeredDraw;
 
@@ -23,9 +24,13 @@ final class ShadowRetreatOverlay implements LayeredDraw.Layer {
 			previous = strength = 0;
 			return;
 		}
-		var target = RangeRingRenderer.retreatTarget(client);
 		var player = client.player;
-		boolean inside = target != null && target.position().subtract(player.position()).horizontalDistanceSqr()
+		DemonShadow.State retreat = (DemonShadow.State) player;
+		int targetId = retreat.summyReliquary$retreatTarget();
+		if (targetId < 0) targetId = retreat.summyReliquary$finishedRetreatTarget();
+		boolean inside = retreat.summyReliquary$retreatRestricted()
+				&& client.level != null && client.level.getEntity(targetId) instanceof LivingEntity target
+				&& target.isAlive() && target.position().subtract(player.position()).horizontalDistanceSqr()
 				<= DemonShadow.RETREAT_RADIUS * DemonShadow.RETREAT_RADIUS;
 		previous = strength;
 		strength = Mth.clamp(strength + (inside ? 1.0F / 3.0F : -1.0F / 5.0F), 0, 1);
