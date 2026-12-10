@@ -11,6 +11,9 @@
   ],
   "uniforms": [
     { "name": "UsePalette", "type": "int", "count": 1, "values": [0] },
+    { "name": "OriginalPaletteMain", "type": "float", "count": 3, "values": [1, 1, 1] },
+    { "name": "OriginalPaletteAccent", "type": "float", "count": 3, "values": [1, 1, 1] },
+    { "name": "PaletteStrength", "type": "float", "count": 1, "values": [0] },
     { "name": "PaletteMain", "type": "float", "count": 3, "values": [1, 1, 1] },
     { "name": "PaletteAccent", "type": "float", "count": 3, "values": [1, 1, 1] },
     {
@@ -52,6 +55,7 @@
       "values": [
         0
       ]
-    }
+    },
+    { "name": "NearLightProtection", "type": "float", "count": 1, "values": [0] }
   ]
 }

@@ -5,6 +5,7 @@
 uniform sampler2D SceneDepth;
 uniform sampler2D SceneColor;
 uniform vec2 Size;
+uniform mat4 InverseClip;
 uniform int Pass;
 uniform float Tint;
 uniform float Distortion;
@@ -30,9 +31,14 @@ void main() {
         float vignette = smoothstep(0.27, 1.0, length(d * vec2(1.25, 1.55)));
         shaded = mix(shaded, vec3(0.085, 0.021, 0.15), Tint * vignette * 0.50);
         if (UsePalette != 0) {
-            vec3 dye = paletteColor(.22 + .27 * Tint);
-            shaded = scene.rgb * mix(vec3(1.0), vec3(.32) + .26 * dye, Tint);
-            shaded = mix(shaded, .24 * dye, Tint * (.31 + .35 * vignette));
+            float energy = .22 + .27 * Tint;
+            vec3 reference = paletteRamp(OriginalPaletteMain, OriginalPaletteAccent, energy);
+            vec3 desired = paletteColor(energy);
+            vec3 shifted = clamp(shaded + (desired - reference) * .24 * Tint, 0.0, 1.0);
+            vec3 dye = paletteLimitLight(desired, Tint, NearLightProtection);
+            vec3 dyed = scene.rgb * mix(vec3(1.0), vec3(.32) + .26 * dye, Tint);
+            dyed = mix(dyed, .24 * dye, Tint * (.31 + .35 * vignette));
+            shaded = mix(shifted, dyed, PaletteStrength);
         }
         fragColor = vec4(shaded, scene.a);
         return;
@@ -43,5 +49,10 @@ void main() {
         float radius = length(vec2(effectUv.x - 2.0, effectUv.y));
         intensity *= 1.0 - smoothstep(0.0, 1.0, radius);
     }
-    fragColor = palettePremultiplied(vec4(effectColor.rgb * intensity, 0.0));
+    float protection = 0.0;
+    if (UsePalette != 0 && NearLightProtection > 0.0) {
+        vec4 position = InverseClip * vec4(screen * 2.0 - 1.0, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+        protection = paletteProtectionAt(length(position.xyz) / max(abs(position.w), .00001));
+    }
+    fragColor = paletteScreen(effectColor.rgb * intensity, protection);
 }

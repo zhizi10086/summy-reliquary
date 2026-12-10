@@ -34,6 +34,8 @@ public final class WeaponBurstRenderer {
 	private static final List<Burst> BURSTS = new ArrayList<>();
 	private static ClientLevel level;
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static Frame deferred;
 
 	private WeaponBurstRenderer() {}
@@ -126,7 +128,8 @@ public final class WeaponBurstRenderer {
 						drawEffect.self() ? 1F : 0F, effect.seed());
 				shader.safeGetUniform("Effect").set(effect.kind().ordinal());
 				EffectPalette.bind(shader, effect.kind() == WeaponBurstMessage.Kind.SHADOW_FINISHER
-						? Effect.SHADOW_FINISHER : Effect.SPEAR_IMPACT);
+						? Effect.SHADOW_FINISHER : Effect.SPEAR_IMPACT, drawEffect.self() ? 0
+								: Math.max(0.0, drawEffect.center().length() - effect.radius()));
 				RevelationBeamRenderer.drawQuad(shader, drawEffect.area());
 			}
 		} finally {

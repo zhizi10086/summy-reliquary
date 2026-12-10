@@ -6,6 +6,7 @@ import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.ReliquaryNetworking;
 import com.summy.reliquary.net.SacredVerdictBlastMessage;
 import com.summy.reliquary.net.SacredVerdictBlastMessage.Phase;
+import net.minecraft.core.Direction;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -298,7 +299,8 @@ public final class SacredVerdict {
 		long castTrace = NEXT_CAST_TRACE_ID.incrementAndGet();
 		LAST_CAST_TRACE.put(player.getUUID(), castTrace);
 		String castType = castDamageType(ReliquaryConfig.exactDamageGetsMultiplier());
-		var cast = new PendingCast(player, level, center, radius, damage, castType, now, castTrace);
+		Direction hitFace = hit instanceof BlockHitResult block ? block.getDirection() : null;
+		var cast = new PendingCast(player, level, center, radius, damage, castType, now, castTrace, hitFace);
 		CASTS.put(player.getUUID(), cast);
 		broadcastCast(cast, Phase.WINDUP);
 		return true;
@@ -361,7 +363,7 @@ public final class SacredVerdict {
 	}
 
 	private static void broadcastCast(PendingCast cast, Phase phase) {
-		var message = new SacredVerdictBlastMessage(cast.trace(), phase, cast.center(), cast.radius());
+		var message = new SacredVerdictBlastMessage(cast.trace(), phase, cast.center(), cast.radius(), cast.hitFace());
 		double viewDistance = cast.radius() + 64.0D;
 		for (ServerPlayer observer : cast.level().players()) {
 			if (observer == cast.player() && phase == Phase.CANCEL && observer.hasDisconnected()) {
@@ -660,7 +662,7 @@ public final class SacredVerdict {
 	}
 
 	private record PendingCast(ServerPlayer player, ServerLevel level, Vec3 center, double radius,
-			float damage, String damageType, long start, long trace) {
+			float damage, String damageType, long start, long trace, Direction hitFace) {
 	}
 
 	private record Mark(long until) {

@@ -130,7 +130,8 @@ void shadowFinisher() {
     float reach = radius * mix(.18, .999, 1. - pow(1. - clamp(age / 3.25, 0., 1.), 2.1));
     float bladeFade = 1. - smoothstep(2.65, 7.8, age);
     float mistFade = 1. - smoothstep(3.9, 9.5, age);
-    float nearDimming = firstPerson ? .51 : mix(.73, 1., smoothstep(1.5, 5., length(eye)));
+    float nearDimming = NearLightProtection <= 0.0 ? 1.0
+        : (firstPerson ? .51 : mix(.73, 1., smoothstep(1.5, 5., length(eye))));
     for (int i = 0; i < 3; i++) {
         float n = float(i);
         float heading = n * (2. * PI / 3.) - .84 + .36 * (1. - exp(-age * .48));
@@ -270,7 +271,7 @@ void main() {
         shadowFinisher();
     } else {
         float eyeLight = mix(.24, 1., smoothstep(.8, 4.5, length(eye)));
-        impactBurst(tick, eyeLight * (firstPerson ? .75 : 1.));
+        impactBurst(tick, NearLightProtection <= 0.0 ? 1.0 : eyeLight * (firstPerson ? .75 : 1.));
     }
     color /= 1. + .37 * max(color - .67, vec3(0.));
     fragColor = palettePremultiplied(vec4(clamp(color, 0., 1.), opacity));

@@ -524,7 +524,7 @@ public class SummyReliquary {
 
 		ReliquaryConfigMigration.migrate(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-common.toml"));
 		if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
-			ReliquaryConfigMigration.migrateClientSpeed(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-client.toml"));
+			ReliquaryConfigMigration.migrateClientEffects(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("summy_reliquary-client.toml"));
 		}
 		modContainer.registerConfig(ModConfig.Type.COMMON, ReliquaryConfig.SPEC);
 		modContainer.registerConfig(ModConfig.Type.CLIENT, ReliquaryClientConfig.SPEC);

@@ -31,6 +31,8 @@ public final class SalvationWhiteLayer extends RenderType {
 	private static final BooleanSupplier SHADER_SHADOW_PASS = findShadowPass();
 	private static boolean queued;
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static final ShaderStateShard SHADER = new ShaderStateShard(() -> shader);
 	private static final Map<RenderType, ResourceLocation> TEXTURES = new LinkedHashMap<>();
 	private static final Function<ResourceLocation, RenderType> LAYERS = Util.memoize(texture ->
@@ -85,7 +87,7 @@ public final class SalvationWhiteLayer extends RenderType {
 	/** 等光影世界渲染结束，再按云层之前的深度覆盖模型。 */
 	static void draw(RenderTarget scene, Matrix4f clip, RenderTarget depth) {
 		if (!queued) return;
-		EffectPalette.bind(shader, Effect.SALVATION);
+		EffectPalette.bind(shader, Effect.SALVATION, 0);
 		shader.safeGetUniform("SceneClip").set(clip);
 		WorldEffectDepth.draw(scene, depth, () -> {
 			var textures = Minecraft.getInstance().getTextureManager();

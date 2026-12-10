@@ -33,6 +33,8 @@ final class RangeRingRenderer extends RenderType {
 	private static final double HEIGHT = 0.075;
 	private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(65536));
 	private static ShaderInstance shader;
+
+	static ShaderInstance previewShader() { return shader; }
 	private static Frame deferred;
 	private static final ShaderStateShard SHADER = new ShaderStateShard(() -> shader);
 	private static final RenderType RINGS = create("summy_reliquary_range_rings", DefaultVertexFormat.POSITION_COLOR,
@@ -114,12 +116,12 @@ final class RangeRingRenderer extends RenderType {
 			}
 		}
 
-		EffectPalette.bind(shader, Effect.SALVATION);
+		EffectPalette.bind(shader, Effect.SALVATION, 0);
 		BUFFERS.endBatch(RINGS);
 
 		if (frame.mist()) {
 			ShadowRetreatMist.render(BUFFERS.getBuffer(RETREAT), matrix, camera, partial);
-			EffectPalette.bind(shader, Effect.RETREAT_MIST);
+			EffectPalette.bind(shader, Effect.RETREAT_MIST, 0);
 			BUFFERS.endBatch(RETREAT);
 		}
 	}
@@ -127,7 +129,7 @@ final class RangeRingRenderer extends RenderType {
 	private record Frame(ClientLevel level, RenderTarget depth, Matrix4f clip, Vec3 camera, float partial,
 			boolean mist) {}
 
-	private static void salvation(VertexConsumer buffer, Matrix4f matrix, Vec3 center, double radius, double time) {
+	static void salvation(VertexConsumer buffer, Matrix4f matrix, Vec3 center, double radius, double time) {
 		// 旋转只改变荆棘的朝向，呼吸只改变亮度，中心与判定半径始终一致。
 		double rotation = time * TURN / 480.0;
 		double breath = 0.9 + 0.1 * Math.sin(time * TURN / 80.0);

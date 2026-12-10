@@ -2,6 +2,7 @@ package com.summy.reliquary.client.config;
 
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.client.EffectPalette;
+import com.summy.reliquary.client.EffectPreviewRenderer;
 import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.client.config.ReliquaryConfigEntries.Entry;
 import com.summy.reliquary.client.config.ReliquaryConfigEntries.Group;
@@ -54,8 +55,21 @@ public final class ReliquaryConfigScreen extends Screen {
 	private final List<Placement> editors = new ArrayList<>();
 	private final List<Row> rows = new ArrayList<>();
 	private final List<Label> labels = new ArrayList<>();
+	private final List<ColorSwatch> colorSwatches = new ArrayList<>();
 	private Group selected;
-	private int palettePreviewY;
+	private static final String LIGHT_MODE = "config.summy_reliquary.option.effects.near_light_mode";
+	private final EffectPreviewRenderer effectPreview = new EffectPreviewRenderer();
+	private ReliquaryClientConfig.Effect previewEffect;
+	private PaletteColorPicker picker;
+	private GuiEventListener pendingWidgetFocus;
+	private Entry pickerEntry;
+	private Draft beforePicker;
+	private Dropdown dropdown;
+	private Button previewPlay;
+	private boolean previewOpened, previewPlaying, previewLight, previewOriginal;
+	private long previewClock;
+	private float previewTick;
+	private int palettePreviewY, effectPreviewY, previewX, previewWidth, previewHeight;
 	private Palette palette = NEUTRAL;
 	private EditBox search;
 	private Button apply;
@@ -95,10 +109,12 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	@Override
 	protected void init() {
+		closeDropdown(false);
 		navigation.clear();
 		editors.clear();
 		rows.clear();
 		labels.clear();
+		colorSwatches.clear();
 		refreshSearch = false;
 		chinese = minecraft.getLanguageManager().getSelected().startsWith("zh_");
 		palette = switch (selected.path().get(0)) {
@@ -155,6 +171,9 @@ public final class ReliquaryConfigScreen extends Screen {
 		discard = addRenderableWidget(button(apply.getX() - discardWidth - 6, apply.getY(), discardWidth,
 				tr("discard"), Kind.NORMAL, b -> {
 					drafts.clear();
+					pickerEntry = null;
+					beforePicker = null;
+					closeDropdown(false);
 					notice = tr("discarded");
 					saveFailed = false;
 					rebuildWidgets();
@@ -196,6 +215,7 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private void buildContent() {
+		closeDropdown(false);
 		for (Placement item : editors) {
 			if (getFocused() == item.widget()) setFocused(null);
 			removeWidget(item.widget());
@@ -203,8 +223,15 @@ public final class ReliquaryConfigScreen extends Screen {
 		editors.clear();
 		rows.clear();
 		labels.clear();
+		colorSwatches.clear();
 		int y = 5;
 		palettePreviewY = -1;
+		effectPreviewY = -1;
+		previewPlay = null;
+		picker = null;
+		previewEffect = query.isBlank() && selected.path().size() == 3
+				&& selected.path().subList(0, 2).equals(List.of("effects", "colors"))
+				? ReliquaryClientConfig.Effect.valueOf(selected.path().get(2).toUpperCase(Locale.ROOT)) : null;
 		int textLeft = contentLeft + 10;
 		int bodyWidth = right - contentLeft - 22;
 		up.visible = query.isBlank() && selected.path().size() > 1 && !(narrow && showNavigation);
@@ -219,11 +246,22 @@ public final class ReliquaryConfigScreen extends Screen {
 				if (selected.children().isEmpty()) groupTooltip = description;
 				else y = label(textLeft, y, description, bodyWidth, MUTED) + 8;
 			}
-			if (selected.path().size() == 3 && selected.path().subList(0, 2).equals(List.of("effects", "colors"))) {
+			int editorWidth = bodyWidth;
+			boolean dock = previewEffect != null && previewOpened && bodyWidth >= 405;
+			if (dock) {
+				previewWidth = Math.min(290, bodyWidth * 45 / 100);
+				editorWidth -= previewWidth + 9;
+			}
+			if (previewEffect != null) {
 				palettePreviewY = y;
 				y += 42;
 			}
-			for (Entry entry : selected.entries()) y = addEntry(entry, y, bodyWidth);
+			for (Entry entry : selected.entries()) y = addEntry(entry, y, editorWidth);
+			if (previewEffect != null) {
+				int previewBottom = addEffectPreview(dock ? y : y + 4, dock ? 5 : y + 4,
+						textLeft + (dock ? editorWidth + 9 : 0), dock ? previewWidth : bodyWidth);
+				y = Math.max(y, previewBottom);
+			}
 			for (Group child : selected.children()) {
 				Component title = groupTitle(child);
 				Button link = new ThemedButton(textLeft, 0, bodyWidth, title,
@@ -259,8 +297,11 @@ public final class ReliquaryConfigScreen extends Screen {
 		int x = contentLeft + 10;
 		int inner = x + 8;
 		int controlWidth = Math.max(88, buttonWidth(tr("on")) + 10);
-		if (isHudLayout(entry)) {
-			for (String option : HUD_LAYOUTS) controlWidth = Math.max(controlWidth, buttonWidth(tr("hud." + option)));
+		List<String> options = dropdownOptions(entry);
+		int resetSpace = Math.max(buttonWidth(tr("reset")), buttonWidth(tr("at_default")));
+		for (String option : options) {
+			controlWidth = Math.max(controlWidth, Math.min(bodyWidth - resetSpace - 34,
+					buttonWidth(dropdownTitle(entry, option)) + 13));
 		}
 		int resetWidth = Math.max(buttonWidth(tr("reset")), buttonWidth(tr("at_default")));
 		int available = bodyWidth - 16;
@@ -285,6 +326,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		int controlX = stacked ? inner : resetX - 5 - controlWidth;
 
 		AbstractWidget control;
+		boolean color = isPaletteColor(entry);
 		if (current instanceof Boolean enabled) {
 			control = button(controlX, 0, controlWidth, tr(enabled ? "on" : "off"),
 					enabled ? Kind.SELECTED : Kind.NORMAL, b -> {
@@ -296,15 +338,18 @@ public final class ReliquaryConfigScreen extends Screen {
 		} else if (current instanceof List<?> list) {
 			control = button(controlX, 0, controlWidth, tr("list_count", list.size()), Kind.NORMAL,
 					b -> minecraft.setScreen(new ListEditor(this, entry, listText((List<?>) displayValue(entry)))));
-		} else if (isHudLayout(entry)) {
-			control = button(controlX, 0, controlWidth, layoutTitle(current), Kind.NORMAL, b -> {
-				int index = HUD_LAYOUTS.indexOf(normalizeLayout(displayValue(entry)));
-				String next = HUD_LAYOUTS.get((index + 1) % HUD_LAYOUTS.size());
-				stage(entry, new Draft(null, next));
-				b.setMessage(layoutTitle(next));
-			});
+		} else if (!options.isEmpty()) {
+			String chosen = dropdownValue(entry, current);
+			control = button(controlX, 0, controlWidth,
+					dropdownTitle(entry, chosen).copy().append(" ▾"), Kind.NORMAL, b -> {
+						dropdown = new Dropdown(entry, b, options);
+						String value = dropdownValue(entry, displayValue(entry));
+						b.setMessage(dropdownTitle(entry, value).copy().append(" ▴"));
+						dropdown.focusChoice(dropdown.focus);
+					});
 		} else {
-			EditBox field = new EditBox(font, controlX + 1, 0, controlWidth - 1, BUTTON_HEIGHT, entryTitle(entry));
+			EditBox field = new EditBox(font, controlX + 1, 0, controlWidth - (color ? 24 : 1),
+					BUTTON_HEIGHT, entryTitle(entry));
 			field.setMaxLength(40);
 			field.setEditable(editable(entry) && !saving);
 			Draft pending = drafts.get(entry);
@@ -315,6 +360,9 @@ public final class ReliquaryConfigScreen extends Screen {
 						: entry.parseNumber(value);
 				field.setTextColor(parsed == null ? ERROR : TEXT);
 				stage(entry, new Draft(value, parsed));
+				if (parsed instanceof String hex && picker != null && pickerEntry == entry) {
+					picker.setColor(ReliquaryClientConfig.rgb(hex));
+				}
 			});
 			field.setTextColor(invalid(entry) ? ERROR : TEXT);
 			control = field;
@@ -322,6 +370,23 @@ public final class ReliquaryConfigScreen extends Screen {
 		if (control instanceof ThemedButton button) button.narrationContext = entryTitle(entry);
 		control.setTooltip(Tooltip.create(entryDetails(entry)));
 		place(editors, control, editY, editable(entry));
+		if (color) {
+			var swatch = button(controlX + controlWidth - 21, 0, 21, Component.literal("■"), Kind.NORMAL, b -> {
+				if (pickerEntry == entry) {
+					closeColorPicker(false);
+					return;
+				}
+				pickerEntry = entry;
+				beforePicker = drafts.get(entry);
+				rebuildWidgets();
+				reveal(y + rowHeight, picker.getHeight() + BUTTON_HEIGHT + 4);
+				focusControl(picker);
+			});
+			swatch.narrationContext = entryTitle(entry);
+			swatch.setTooltip(Tooltip.create(tr("palette_pick")));
+			place(editors, swatch, editY, editable(entry));
+			colorSwatches.add(new ColorSwatch(entry, swatch));
+		}
 
 		ThemedButton reset = button(resetX, 0, resetWidth, tr("at_default"), Kind.QUIET, b -> {
 			stage(entry, new Draft(null, entry.spec().getDefault()));
@@ -333,7 +398,64 @@ public final class ReliquaryConfigScreen extends Screen {
 
 		rows.add(new Row(entry, control, reset, y, rowHeight, x, bodyWidth, inner + titleWidth,
 				stacked ? editY : y + rowHeight));
-		return y + rowHeight + ROW_GAP;
+		int next = y + rowHeight + ROW_GAP;
+		if (pickerEntry == entry && control instanceof EditBox field) {
+			int pickerHeight = Math.min(PaletteColorPicker.HEIGHT, Math.max(33, bodyBottom - contentTop - 24));
+			picker = new PaletteColorPicker(x, 0, bodyWidth, pickerHeight, entryTitle(entry),
+					previewColor(entry, true), rgb -> field.setValue(PaletteColorPicker.hex(rgb)));
+			place(editors, picker, next, editable(entry));
+			next += pickerHeight + 2;
+			int cancelWidth = buttonWidth(tr("palette_picker_cancel"));
+			place(editors, button(x + bodyWidth - cancelWidth, 0, cancelWidth, tr("palette_picker_cancel"),
+					Kind.NORMAL, b -> closeColorPicker(true)), next, editable(entry));
+			int doneWidth = buttonWidth(tr("palette_picker_done"));
+			place(editors, button(x + bodyWidth - cancelWidth - doneWidth - 4, 0, doneWidth, tr("palette_picker_done"),
+					Kind.PRIMARY, b -> closeColorPicker(false)), next, editable(entry));
+			next += BUTTON_HEIGHT + 2;
+		}
+		return next;
+	}
+
+	private void focusControl(GuiEventListener control) {
+		pendingWidgetFocus = control;
+		setFocused(control);
+	}
+
+	private void closeDropdown(boolean returnFocus) {
+		if (dropdown == null) return;
+		Dropdown closing = dropdown;
+		dropdown = null;
+		if (closing.choices.contains(getFocused())) setFocused(null);
+		closing.choices.forEach(this::removeWidget);
+		String value = dropdownValue(closing.entry, displayValue(closing.entry));
+		closing.trigger.setMessage(dropdownTitle(closing.entry, value).copy().append(" ▾"));
+		if (returnFocus) setFocused(closing.trigger);
+	}
+
+	private void focusRow(Entry entry) {
+		for (Row row : rows) {
+			if (row.entry() == entry) {
+				reveal(row.y(), row.height());
+				focusControl(row.control());
+				return;
+			}
+		}
+	}
+
+	private void reveal(int y, int size) {
+		int available = bodyBottom - contentTop;
+		int target = y < scroll || size > available ? y : Math.max(scroll, y + size - available);
+		moveScroll(false, target - scroll);
+	}
+
+	private void closeColorPicker(boolean cancel) {
+		Entry entry = pickerEntry;
+		if (cancel && beforePicker == null) drafts.remove(entry);
+		if (cancel && beforePicker != null) drafts.put(entry, beforePicker);
+		pickerEntry = null;
+		beforePicker = null;
+		rebuildWidgets();
+		focusRow(entry);
 	}
 
 	private int addResult(Entry entry, int y, int bodyWidth) {
@@ -388,6 +510,12 @@ public final class ReliquaryConfigScreen extends Screen {
 	}
 
 	private void open(Group group, Entry entry) {
+		pickerEntry = null;
+		beforePicker = null;
+		closeDropdown(false);
+		previewOpened = false;
+		previewPlaying = false;
+		previewTick = 0;
 		if (!group.path().get(0).equals(selected.path().get(0))) navScroll = 0;
 		selected = group;
 		showNavigation = false;
@@ -480,6 +608,9 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	private void applyChanges() {
 		if (!apply.active) return;
+		pickerEntry = null;
+		beforePicker = null;
+		closeDropdown(false);
 		var game = minecraft;
 		Map<Entry, Object> updates = new LinkedHashMap<>();
 		drafts.forEach((entry, draft) -> updates.put(entry, draft.value()));
@@ -513,6 +644,12 @@ public final class ReliquaryConfigScreen extends Screen {
 	public void tick() {
 		if (refreshSearch) {
 			refreshSearch = false;
+			if (!query.isBlank()) {
+				pickerEntry = null;
+				beforePicker = null;
+				closeDropdown(false);
+				previewPlaying = false;
+			}
 			scroll = 0;
 			if (narrow) {
 				for (Placement item : navigation) removeWidget(item.widget());
@@ -536,6 +673,23 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (dropdown != null) {
+			switch (keyCode) {
+				case GLFW.GLFW_KEY_ESCAPE -> closeDropdown(true);
+				case GLFW.GLFW_KEY_UP -> dropdown.move(-1);
+				case GLFW.GLFW_KEY_DOWN -> dropdown.move(1);
+				case GLFW.GLFW_KEY_TAB -> dropdown.move(hasShiftDown() ? -1 : 1);
+				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> dropdown.choose(dropdown.focus);
+				default -> { return false; }
+			}
+			return true;
+		}
+		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+			if (pickerEntry != null) {
+				closeColorPicker(true);
+				return true;
+			}
+		}
 		if (hasControlDown() && keyCode == GLFW.GLFW_KEY_F) {
 			setFocused(search);
 			return true;
@@ -545,11 +699,19 @@ public final class ReliquaryConfigScreen extends Screen {
 					(keyCode == GLFW.GLFW_KEY_PAGE_UP ? -1 : 1) * Math.max(20, bodyBottom - bodyTop - 15));
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		boolean handled = super.keyPressed(keyCode, scanCode, modifiers);
+		if (dropdown != null) dropdown.focusChoice(dropdown.focus);
+		return handled;
 	}
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		if (dropdown != null) {
+			if (vertical != 0 && dropdown.contains(mouseX, mouseY) && dropdown.maxOffset() > 0) {
+				dropdown.scroll(vertical > 0 ? -1 : 1);
+			}
+			return true;
+		}
 		if (mouseX < left || mouseX >= right || mouseY < bodyTop || mouseY >= bodyBottom || vertical == 0) return false;
 		return moveScroll(showNavigation || (!narrow && mouseX < contentLeft), (int) Math.round(-vertical * 28));
 	}
@@ -573,6 +735,15 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (dropdown != null) {
+			if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+				for (ThemedButton choice : dropdown.choices) {
+					if (choice.mouseClicked(mouseX, mouseY, button)) return true;
+				}
+				closeDropdown(true);
+			}
+			return true;
+		}
 		if (button == 0) {
 			Scrollbar track = scrollbarAt(mouseX, mouseY);
 			if (track != null) {
@@ -581,7 +752,16 @@ public final class ReliquaryConfigScreen extends Screen {
 				return true;
 			}
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		// 按钮重建列表后，原版事件还会尝试把焦点交回旧控件。
+		pendingWidgetFocus = null;
+		boolean handled = super.mouseClicked(mouseX, mouseY, button);
+		if (dropdown != null) {
+			dropdown.focusChoice(dropdown.focus);
+		} else if (pendingWidgetFocus != null && children().contains(pendingWidgetFocus)) {
+			setFocused(pendingWidgetFocus);
+		}
+		pendingWidgetFocus = null;
+		return handled;
 	}
 
 	@Override
@@ -652,6 +832,7 @@ public final class ReliquaryConfigScreen extends Screen {
 			}
 			graphics.enableScissor(contentLeft, contentTop, right, bodyBottom);
 			if (palettePreviewY >= 0) renderPalettePreview(graphics);
+			if (effectPreviewY >= 0) renderEffectPreview(graphics);
 			for (Row row : rows) {
 				int y = contentTop + row.y() - scroll;
 				if (y + row.height() < contentTop || y > bodyBottom) continue;
@@ -681,8 +862,17 @@ public final class ReliquaryConfigScreen extends Screen {
 			scrollbar(graphics, right - 6, new Scrollbar(false, contentTop, contentHeight, scroll));
 		}
 		drawStatus(graphics);
-		super.render(graphics, mouseX, mouseY, partialTick);
-		if (tooltip != null) setTooltipForNextRenderPass(font.split(tooltip, Math.min(250, right - left - 16)));
+		for (ColorSwatch swatch : colorSwatches) {
+			int rgb = previewColor(swatch.entry(), true);
+			swatch.button().setMessage(Component.literal("■").withStyle(style -> style.withColor(rgb)));
+		}
+		if (dropdown == null) {
+			super.render(graphics, mouseX, mouseY, partialTick);
+			if (tooltip != null) setTooltipForNextRenderPass(font.split(tooltip, Math.min(250, right - left - 16)));
+		} else {
+			super.render(graphics, -1, -1, partialTick);
+			dropdown.render(graphics, mouseX, mouseY, partialTick);
+		}
 	}
 
 	private static int scrollbarThumb(int viewport, int total) {
@@ -729,7 +919,7 @@ public final class ReliquaryConfigScreen extends Screen {
 		int main = previewColor(mainEntry, custom);
 		int accent = previewColor(accentEntry, custom);
 		int x = contentLeft + 10;
-		int end = right - 12;
+		int end = effectPreviewY >= 0 && previewX > x ? previewX - 9 : right - 12;
 		int y = contentTop + palettePreviewY - scroll;
 		graphics.drawString(font, tr(custom ? "palette_preview" : "palette_original"), x, y, TEXT, false);
 		int length = end - x;
@@ -743,6 +933,95 @@ public final class ReliquaryConfigScreen extends Screen {
 			graphics.fill(column, y + 24, column + 1, y + 35,
 					Math.round((.17F + .68F * energy) * 255F) << 24 | color);
 		}
+	}
+
+	private int addEffectPreview(int normalY, int y, int x, int availableWidth) {
+		int openWidth = buttonWidth(tr("palette_play"));
+		if (!previewOpened) {
+			place(editors, button(x, 0, openWidth, tr("palette_play"), Kind.NORMAL, b -> {
+				previewOpened = true;
+				startPreview();
+				rebuildWidgets();
+				reveal(effectPreviewY - BUTTON_HEIGHT * 2 - 7, previewHeight + BUTTON_HEIGHT * 2 + 8);
+			}), normalY, true);
+			return normalY + BUTTON_HEIGHT + 4;
+		}
+		previewX = x;
+		previewWidth = availableWidth;
+		previewHeight = Math.min(132, Math.max(62, Math.round(availableWidth * 0.50F)));
+		int half = (availableWidth - 4) / 2;
+		previewPlay = button(x, 0, half, tr(previewPlaying ? "palette_pause" : "palette_play"), Kind.NORMAL, b -> {
+			if (!previewPlaying && previewTick >= EffectPreviewRenderer.duration(previewEffect)) startPreview();
+			else {
+				previewPlaying = !previewPlaying;
+				previewClock = System.nanoTime();
+			}
+			b.setMessage(tr(previewPlaying ? "palette_pause" : "palette_play"));
+		});
+		place(editors, previewPlay, y, true);
+		place(editors, button(x + half + 4, 0, half, tr("palette_replay"), Kind.NORMAL, b -> startPreview()), y, true);
+		y += BUTTON_HEIGHT + 2;
+		place(editors, button(x, 0, half, tr(previewLight ? "palette_background_light" : "palette_background_dark"),
+				Kind.NORMAL, b -> {
+			previewLight = !previewLight;
+			b.setMessage(tr(previewLight ? "palette_background_light" : "palette_background_dark"));
+		}), y, true);
+		place(editors, button(x + half + 4, 0, half,
+				tr(previewOriginal ? "palette_compare_original" : "palette_compare_draft"), Kind.NORMAL, b -> {
+			previewOriginal = !previewOriginal;
+			b.setMessage(tr(previewOriginal ? "palette_compare_original" : "palette_compare_draft"));
+		}), y, true);
+		effectPreviewY = y + BUTTON_HEIGHT + 4;
+		return effectPreviewY + previewHeight + 4;
+	}
+
+	private void startPreview() {
+		previewTick = 0;
+		previewClock = System.nanoTime();
+		previewPlaying = true;
+		if (previewPlay != null) previewPlay.setMessage(tr("palette_pause"));
+	}
+
+	private void renderEffectPreview(GuiGraphics graphics) {
+		int y = contentTop + effectPreviewY - scroll;
+		if (y >= bodyBottom || y + previewHeight <= contentTop) return;
+		long now = System.nanoTime();
+		if (previewPlaying) {
+			float end = EffectPreviewRenderer.duration(previewEffect);
+			previewTick = Math.min(end, previewTick + Math.min(1F, (now - previewClock) / 50_000_000F));
+			if (previewTick >= end) {
+				previewPlaying = false;
+				previewPlay.setMessage(tr("palette_play"));
+			}
+		}
+		previewClock = now;
+		var colorEntries = selected.entries();
+		boolean custom = !previewOriginal && Boolean.TRUE.equals(displayValue(colorEntries.get(0)));
+		var colors = previewEffect.renderPalette(custom, previewColor(colorEntries.get(1), custom),
+				previewColor(colorEntries.get(2), custom));
+		float tick = previewTick;
+		if (tick >= EffectPreviewRenderer.duration(previewEffect)) {
+			// 播完停在辨色清楚的一帧，便于继续调色。
+			tick = switch (previewEffect) {
+				case SACRED_VERDICT -> 10;
+				case DIVINE_BARRIER, SALVATION, REVELATION, DEMON_FLAME -> 21;
+				case HOLY_LIGHT, SPEAR_IMPACT, SHADOW_FINISHER -> 5;
+				case HEX_SEAL -> 9;
+				case RETREAT_MIST, VENGEFUL_SPIRIT -> 30;
+			};
+		}
+		if (!effectPreview.render(graphics, previewX, y, previewWidth, previewHeight,
+				previewEffect, tick, colors, previewLight)) {
+			graphics.fill(previewX, y, previewX + previewWidth, y + previewHeight, BACKGROUND);
+			graphics.drawCenteredString(font, tr("palette_preview_unavailable"), previewX + previewWidth / 2,
+					y + previewHeight / 2, MUTED);
+		}
+	}
+
+	@Override
+	public void removed() {
+		effectPreview.close();
+		super.removed();
 	}
 
 	private int previewColor(Entry entry, boolean custom) {
@@ -814,19 +1093,34 @@ public final class ReliquaryConfigScreen extends Screen {
 		return entry.path().get(entry.path().size() - 1).equals("soul_heart_hud_layout");
 	}
 
-	private static String normalizeLayout(Object value) {
-		String raw = value.toString().strip().toLowerCase(Locale.ROOT);
-		return HUD_LAYOUTS.contains(raw) ? raw : "auto";
+	private static boolean isPaletteColor(Entry entry) {
+		var path = entry.path();
+		return path.size() == 4 && path.subList(0, 2).equals(List.of("effects", "colors"))
+				&& (path.get(3).equals("main") || path.get(3).equals("accent"));
 	}
 
-	private static Component layoutTitle(Object value) {
-		return tr("hud." + normalizeLayout(value));
+	private static List<String> dropdownOptions(Entry entry) {
+		if (isHudLayout(entry)) return HUD_LAYOUTS;
+		if (entry.path().equals(List.of("effects", "near_light_mode"))) {
+			return List.of("dimmed", "full", "full_with_first_person");
+		}
+		return List.of();
+	}
+
+	private static String dropdownValue(Entry entry, Object value) {
+		String raw = value.toString().strip().toLowerCase(Locale.ROOT);
+		List<String> options = dropdownOptions(entry);
+		return options.contains(raw) ? raw : options.get(0);
+	}
+
+	private static Component dropdownTitle(Entry entry, String value) {
+		return isHudLayout(entry) ? tr("hud." + value) : Component.translatable(LIGHT_MODE + "." + value);
 	}
 
 	private static Component formattedValue(Entry entry, Object value) {
 		if (value instanceof Boolean enabled) return tr(enabled ? "on" : "off");
 		if (value instanceof List<?> list) return tr("list_count", list.size());
-		if (isHudLayout(entry)) return layoutTitle(value);
+		if (!dropdownOptions(entry).isEmpty()) return dropdownTitle(entry, dropdownValue(entry, value));
 		return Component.literal(value.toString());
 	}
 
@@ -861,6 +1155,8 @@ public final class ReliquaryConfigScreen extends Screen {
 	private record Palette(int accent, int panel, int row, int selected, int edge) {
 	}
 
+	private record ColorSwatch(Entry entry, Button button) {}
+
 	private record Draft(String text, Object value) {
 	}
 
@@ -879,6 +1175,81 @@ public final class ReliquaryConfigScreen extends Screen {
 
 	private enum Kind {
 		NORMAL, SELECTED, PRIMARY, QUIET
+	}
+
+	private final class Dropdown {
+		private final Entry entry;
+		private final Button trigger;
+		private final List<String> options;
+		private final List<ThemedButton> choices = new ArrayList<>();
+		private final int x, y, menuWidth, visibleCount;
+		private int focus, offset;
+
+		private Dropdown(Entry entry, Button trigger, List<String> options) {
+			this.entry = entry;
+			this.trigger = trigger;
+			this.options = options;
+			int inset = 4;
+			visibleCount = Math.min(options.size(), Math.max(1, (height - 2 * inset) / BUTTON_HEIGHT));
+			int menuHeight = visibleCount * BUTTON_HEIGHT;
+			int desiredWidth = options.stream().map(option -> dropdownTitle(entry, option))
+					.mapToInt(ReliquaryConfigScreen.this::buttonWidth).max().orElse(0);
+			menuWidth = Math.min(width - 2 * inset, Math.max(trigger.getWidth(), desiredWidth));
+			x = Mth.clamp(trigger.getX() + trigger.getWidth() - menuWidth, inset, width - menuWidth - inset);
+			int below = trigger.getY() + trigger.getHeight() + 2;
+			int above = trigger.getY() - 2 - menuHeight;
+			y = below + menuHeight <= height - inset ? below : Math.max(inset, above);
+			focus = Math.max(0, options.indexOf(dropdownValue(entry, displayValue(entry))));
+			for (int i = 0; i < options.size(); i++) {
+				int index = i;
+				var choice = new ThemedButton(x, 0, menuWidth, dropdownTitle(entry, options.get(i)),
+						b -> choose(index), i == focus ? Kind.PRIMARY : Kind.NORMAL, true, ItemStack.EMPTY);
+				choice.narrationContext = entryTitle(entry);
+				choices.add(addWidget(choice));
+			}
+		}
+
+		private int maxOffset() {
+			return options.size() - visibleCount;
+		}
+
+		private boolean contains(double mouseX, double mouseY) {
+			return mouseX >= x && mouseX < x + menuWidth && mouseY >= y && mouseY < y + visibleCount * BUTTON_HEIGHT;
+		}
+
+		private void focusChoice(int index) {
+			focus = index;
+			offset = Mth.clamp(offset, Math.max(0, index - visibleCount + 1), Math.min(index, maxOffset()));
+			for (int i = 0; i < choices.size(); i++) {
+				ThemedButton choice = choices.get(i);
+				choice.setY(y + (i - offset) * BUTTON_HEIGHT);
+				choice.visible = i >= offset && i < offset + visibleCount;
+			}
+			setFocused(choices.get(focus));
+		}
+
+		private void move(int amount) {
+			focusChoice(Math.floorMod(focus + amount, options.size()));
+		}
+
+		private void scroll(int amount) {
+			offset = Mth.clamp(offset + amount, 0, maxOffset());
+			focusChoice(Mth.clamp(focus, offset, offset + visibleCount - 1));
+		}
+
+		private void choose(int index) {
+			stage(entry, new Draft(null, options.get(index)));
+			closeDropdown(true);
+		}
+
+		private void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+			// 浮层抬高以盖住后方输入框文字，正文布局和滚动位置不参与菜单定位。
+			graphics.pose().pushPose();
+			graphics.pose().translate(0, 0, 200);
+			graphics.fill(x - 2, y - 2, x + menuWidth + 2, y + visibleCount * BUTTON_HEIGHT + 2, BACKGROUND);
+			for (ThemedButton choice : choices) choice.render(graphics, mouseX, mouseY, partialTick);
+			graphics.pose().popPose();
+		}
 	}
 
 	private final class ThemedButton extends Button {
