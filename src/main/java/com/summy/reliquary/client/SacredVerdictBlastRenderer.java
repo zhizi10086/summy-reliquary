@@ -148,7 +148,6 @@ public final class SacredVerdictBlastRenderer {
 			WINDUPS.clear();
 			BLASTS.clear();
 			deferred = null;
-			VerdictEnvironmentLight.reset();
 			level = current;
 		}
 	}
@@ -158,7 +157,6 @@ public final class SacredVerdictBlastRenderer {
 		if (SalvationWhiteLayer.inShadowPass()) return;
 		Minecraft client = Minecraft.getInstance();
 		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-			VerdictEnvironmentLight.render(client.getMainRenderTarget());
 			Frame frame = deferred;
 			deferred = null;
 			if (frame != null && level == client.level) render(client.getMainRenderTarget(), frame);
@@ -168,7 +166,6 @@ public final class SacredVerdictBlastRenderer {
 		deferred = null;
 		changeLevel(client.level);
 		if (level == null || (WINDUPS.isEmpty() && BLASTS.isEmpty())) {
-			VerdictEnvironmentLight.capture(event, List.of());
 			return;
 		}
 		double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -205,7 +202,7 @@ public final class SacredVerdictBlastRenderer {
 			lights.add(new VerdictEnvironmentLight.Source(blast.center(), Math.max(effectRadius * .08F, lightRadius) * 1.8F,
 					effectRadius * 4.5F, energy, blast.seed(), blast.hitFace()));
 		}
-		VerdictEnvironmentLight.capture(event, lights);
+		VerdictEnvironmentLight.submit(event, lights);
 		if (shader == null || (WINDUPS.isEmpty() && BLASTS.isEmpty())) return;
 
 		var camera = event.getCamera().getPosition();

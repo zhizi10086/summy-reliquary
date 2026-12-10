@@ -14,6 +14,7 @@ import com.summy.reliquary.effect.VengefulSpirit;
 import com.summy.reliquary.effect.RevelationBeam.BeamKind;
 import com.summy.reliquary.net.RevelationBeamMessage;
 import com.summy.reliquary.config.ReliquaryClientConfig;
+import com.summy.reliquary.config.ReliquaryConfig;
 import net.minecraft.util.Mth;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
@@ -32,6 +33,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+
+import static com.summy.reliquary.client.VerdictEnvironmentLight.smooth;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -115,6 +118,7 @@ public final class RevelationBeamRenderer {
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
 		var lightMode = ReliquaryClientConfig.nearLightMode();
 		List<Draw> draws = new ArrayList<>(BEAMS.size());
+		List<VerdictEnvironmentLight.Source> lights = new ArrayList<>();
 		for (Beam beam : BEAMS.values()) {
 			float age = (float) (now - beam.startTick);
 			float remaining = (float) (beam.endTick - now);
@@ -133,6 +137,9 @@ public final class RevelationBeamRenderer {
 			Vec3 origin = eye.add(axis.scale(MOUTH_OFFSET)).subtract(camera);
 			float length = Math.max(0.01F, beam.length - (float) MOUTH_OFFSET);
 			float radius = Math.max(0.035F, beam.radius);
+			float ageOrProgress = charging ? Mth.clamp(age / beam.chargeTicks, 0, 1) : age;
+			if (shader != null) beamLight(lights, beam.kind, origin.add(camera), axis, length, radius,
+					ageOrProgress, remaining, charging);
 			Vec3 end = charging ? origin : origin.add(axis.scale(length));
 			float extent = charging ? 5.4F : Math.max(radius * 1.3F, age < 2.35F ? 2.6F : 0.1F);
 			Vector4f area = bounds(clip, origin, end, extent);
@@ -142,13 +149,18 @@ public final class RevelationBeamRenderer {
 					: lightMode.dimmed() ? flashGain(origin.length()) : 1;
 			Vec3 feet = self && !first ? client.player.getPosition(framePartial).subtract(camera) : Vec3.ZERO;
 			float height = self && !first ? client.player.getBbHeight() : 0;
-			float ageOrProgress = charging ? Mth.clamp(age / beam.chargeTicks, 0, 1) : age;
 			draws.add(new Draw(origin, axis, length, radius, ageOrProgress, remaining, beam.kind, view,
 					charging, flash, feet, height, area, 0));
 		}
 		for (var light : columns) {
 			var column = light.column(now, framePartial);
-			if (column == null) continue;
+			if (column == null) {
+				float remainingWindup = light.cancelledWindup(now);
+				if (remainingWindup > 0 && shader != null) lights.add(VerdictEnvironmentLight.point(Effect.SALVATION,
+						light.cancelledTop(), 1.8F, 2, .24F * remainingWindup, 0, null, 0xAAE3FF, .53F, true));
+				continue;
+			}
+			if (shader != null) columnLight(lights, column);
 			Vec3 top = column.top().subtract(camera);
 			Vec3 bottom = column.bottom().subtract(camera);
 			Vector4f area = bounds(clip, top, column.mode() == 1 ? top : bottom, 2.35F);
@@ -158,13 +170,52 @@ public final class RevelationBeamRenderer {
 			draws.add(new Draw(top, new Vec3(0, -1, 0), (float) top.distanceTo(bottom), 0.41F,
 					column.age(), 0, BeamKind.HOLY, 1, false, gain, Vec3.ZERO, 0, area, column.mode()));
 		}
-		List<Flame> flames = spiritShader == null ? List.of() : collectFlames(clip, camera, framePartial);
+		List<Flame> flames = spiritShader == null ? List.of() : collectFlames(clip, camera, framePartial, lights);
+		VerdictEnvironmentLight.submit(event, lights);
 		if (draws.isEmpty() && flames.isEmpty() && !SalvationWhiteLayer.queued()) return;
 		RenderTarget depth = WorldEffectDepth.capture(event);
 		deferred = new Frame(depth, clip, new Matrix4f(clip).invert(), draws, flames);
 	}
 
-	private static List<Flame> collectFlames(Matrix4f clip, Vec3 camera, float partial) {
+	private static void beamLight(List<VerdictEnvironmentLight.Source> lights, BeamKind kind, Vec3 start, Vec3 axis,
+			float length, float radius, float age, float remaining, boolean charging) {
+		boolean demon = kind == BeamKind.DEMON_FLAME;
+		Effect effect = demon ? Effect.DEMON_FLAME : Effect.REVELATION;
+		int color = demon ? 0xF44F34 : 0xFFE7AD;
+		if (charging) {
+			float formed = smooth(.21F, .995F, age);
+			lights.add(VerdictEnvironmentLight.point(effect, start, .8F + 1.65F * formed, 2.5F,
+					.42F * formed, 0, null, color, .61F, true));
+			return;
+		}
+		float nearWidth = Mth.clamp(1.45F + 1.8F * radius, 2F, 4F);
+		float reach = length * smooth(-.2F, demon ? 3F : 1.65F, age);
+		float tail = smooth(0, demon ? 8F : 7F, remaining);
+		float launch = smooth(0, .48F, age) * (1 - smooth(.54F, 1.82F, age));
+		float energy = (.66F + .34F * smooth(0, 2, age)) * tail * (demon ? .86F : .96F) + .18F * launch;
+		if (remaining <= 0 || age < 0 || reach <= .01F) return;
+		lights.add(VerdictEnvironmentLight.line(effect, start, axis, reach, nearWidth, length, energy, color, .64F));
+	}
+
+	private static void columnLight(List<VerdictEnvironmentLight.Source> lights, HolyLightClient.Column column) {
+		float age = column.age();
+		if (column.mode() == 1) {
+			float formed = smooth(.05F, 1, age);
+			lights.add(VerdictEnvironmentLight.point(Effect.SALVATION, column.top(), .65F + 1.15F * formed,
+					2, .24F * formed, 0, null, 0xAAE3FF, .53F, true));
+			return;
+		}
+		boolean salvation = column.mode() == 3;
+		float strike = smooth(.24F, 1.05F, age) * (1 - smooth(1.5F, (float) HolyLightTimeline.STRIKE_TICKS, age));
+		float radius = Mth.clamp(1.8F + (float) ReliquaryConfig.holyLightRadius() * 1.25F, 2.5F, 12F);
+		// 光柱锚点保持不变。略抬起用于场景采样的光源，避免地表截断。
+		lights.add(VerdictEnvironmentLight.point(salvation ? Effect.SALVATION : Effect.HOLY_LIGHT,
+				column.bottom().add(0, .25, 0), radius, radius + 1, (salvation ? 1.05F : .99F) * strike,
+				0, null, salvation ? 0xCCEDFF : 0xDBF2FF, .72F, true));
+	}
+
+	private static List<Flame> collectFlames(Matrix4f clip, Vec3 camera, float partial,
+			List<VerdictEnvironmentLight.Source> lights) {
 		List<Flame> flames = new ArrayList<>();
 		long tick = currentLevel.getGameTime();
 		double rotation = VengefulSpirit.ringPhase(tick % 240L + partial);
@@ -172,15 +223,19 @@ public final class RevelationBeamRenderer {
 			float radius = ((VengefulSpirit.RangeState) player).summyReliquary$vengefulRadius();
 			if (radius <= 0 || !player.isAlive() || player.isSpectator()) continue;
 			Vec3 feet = player.getPosition(partial).subtract(camera);
+			List<Vec3> points = new ArrayList<>(VengefulSpirit.RING_POINTS);
 			// 六团火焰沿轨道移动，火舌以世界竖直方向燃烧。
 			for (int index = 0; index < VengefulSpirit.RING_POINTS; index++) {
 				double angle = rotation + Math.PI * 2 * index / VengefulSpirit.RING_POINTS;
 				Vec3 origin = feet.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+				points.add(origin.add(camera).add(0, .38, 0));
 				Vector4f area = bounds(clip, origin.add(0, 0.46, 0), origin.add(0, 0.46, 0), 0.49F);
 				if (area == null) continue;
 				float seed = index + (player.getId() & 31) * 0.29F;
 				flames.add(new Flame(origin, (float) ((tick & 0xFFFFF) + (double) partial), index, seed, area));
 			}
+			lights.add(VerdictEnvironmentLight.anchors(Effect.VENGEFUL_SPIRIT, feet.add(camera), points,
+					1.7F, radius + 2F, .26F, 0xE85456, .55F));
 		}
 		return flames;
 	}
