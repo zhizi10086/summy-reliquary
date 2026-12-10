@@ -19,7 +19,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -52,6 +54,7 @@ public final class SacredVerdictBlastRenderer {
 	private static final float DURATION = 30.0F;
 	private static final float BURST_END = 9.75F;
 	private static final float BURST_START = 1.19F;
+	private static final float WINDUP_ENVIRONMENT_LIGHT_ENERGY = 0.45F;
 	private static final Map<Long, Windup> WINDUPS = new HashMap<>();
 	private static final List<Blast> BLASTS = new ArrayList<>();
 	private static ShaderInstance shader;
@@ -64,6 +67,7 @@ public final class SacredVerdictBlastRenderer {
 	}
 
 	public static void registerShader(RegisterShadersEvent event) throws IOException {
+		VerdictEnvironmentLight.registerShader(event);
 		event.registerShader(new ShaderInstance(event.getResourceProvider(), SummyReliquary.id("sacred_verdict_blast"),
 				DefaultVertexFormat.POSITION_TEX_COLOR), loaded -> shader = loaded);
 	}
@@ -75,11 +79,11 @@ public final class SacredVerdictBlastRenderer {
 		int seed = Integer.rotateLeft(Long.hashCode(message.castId()) * 0x9E3779B9, 13) & 0xFFFFFF;
 		switch (message.phase()) {
 			case WINDUP -> WINDUPS.put(message.castId(), new Windup(message.center(), message.radius(),
-					current.getGameTime(), seed));
+					current.getGameTime(), seed, message.hitFace()));
 			case BURST -> {
 				WINDUPS.remove(message.castId());
 				BLASTS.add(new Blast(message.center(), message.radius(), current.getGameTime(),
-						ReliquaryClientConfig.verdictSpeed(), seed, makeSparks(seed)));
+						ReliquaryClientConfig.verdictSpeed(), seed, makeSparks(seed), message.hitFace()));
 			}
 			case CANCEL -> WINDUPS.remove(message.castId());
 		}
@@ -144,6 +148,7 @@ public final class SacredVerdictBlastRenderer {
 			WINDUPS.clear();
 			BLASTS.clear();
 			deferred = null;
+			VerdictEnvironmentLight.reset();
 			level = current;
 		}
 	}
@@ -153,6 +158,7 @@ public final class SacredVerdictBlastRenderer {
 		if (SalvationWhiteLayer.inShadowPass()) return;
 		Minecraft client = Minecraft.getInstance();
 		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+			VerdictEnvironmentLight.render(client.getMainRenderTarget());
 			Frame frame = deferred;
 			deferred = null;
 			if (frame != null && level == client.level) render(client.getMainRenderTarget(), frame);
@@ -161,11 +167,45 @@ public final class SacredVerdictBlastRenderer {
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 		deferred = null;
 		changeLevel(client.level);
-		if (level == null || (WINDUPS.isEmpty() && BLASTS.isEmpty())) return;
+		if (level == null || (WINDUPS.isEmpty() && BLASTS.isEmpty())) {
+			VerdictEnvironmentLight.capture(event, List.of());
+			return;
+		}
 		double now = level.getGameTime() + event.getPartialTick();
 		BLASTS.removeIf(blast -> blast.age(now) >= DURATION);
 		// 阶段消息优先。延迟过久时只移除预备光，不在本机自行引爆。
 		WINDUPS.values().removeIf(windup -> now - windup.start() >= SacredVerdictBlastMessage.WINDUP_TICKS + 6);
+		List<VerdictEnvironmentLight.Source> lights = new ArrayList<>();
+		AABB playerBounds = client.player == null ? null : client.player.getBoundingBox();
+		for (Windup windup : WINDUPS.values()) {
+			float charge = (float) smooth(0, SacredVerdictBlastMessage.WINDUP_TICKS, now - windup.start());
+			float effectRadius = (float) windup.radius();
+			lights.add(new VerdictEnvironmentLight.Source(windup.center(), effectRadius * (.06F + .44F * charge) * 1.8F,
+					effectRadius * 1.2F, WINDUP_ENVIRONMENT_LIGHT_ENERGY * charge * charge, windup.seed(), windup.hitFace()));
+		}
+		for (Blast blast : BLASTS) {
+			float age = blast.age(now);
+			float energy = (float) (2.4 * smooth(.7, 1.55, age) * (1 - smooth(4.15, 10.5, age))
+					+ .12 * smooth(.7, 1.55, age) * (1 - smooth(5, 20, age)));
+			float effectRadius = (float) blast.radius();
+			float waveProgress = (float) Mth.clamp((age - BURST_START) / 8.4F, 0.0F, 1.0F);
+			float shellProgress = (float) smooth(1.12, 1.58, age);
+			float shellRadius = effectRadius * (0.30F + 0.90F * (1.0F - (float) Math.pow(1.0F - waveProgress, 2.23)))
+					* (shellProgress > .001F && age < 9.75F ? 1.0F : 0.0F);
+			float rayExpansion = 0.61F + 0.39F * (float) smooth(.98, 2.24, age);
+			float rayActivation = (float) smooth(.91, 1.24, age) * (1.0F - (float) smooth(2.47, 6.3, age));
+			float rayRadius = effectRadius * 2.375F * rayExpansion * rayActivation;
+			float coreActive = (float) smooth(.89, 2.05, age) * (1.0F - (float) smooth(2.58, 5.95, age));
+			float coreRadius = effectRadius * .84F * (0.65F + 0.43F * (float) smooth(1.56, 2.50, age))
+					* (coreActive > .001F ? 1.0F : 0.0F);
+			float lightRadius = Math.max(Math.max(shellRadius, rayRadius), coreRadius);
+			if (age > 9.75F) {
+				lightRadius = effectRadius * (.18F + 1.02F * (1.0F - (float) smooth(9.75, 18.7, age)));
+			}
+			lights.add(new VerdictEnvironmentLight.Source(blast.center(), Math.max(effectRadius * .08F, lightRadius) * 1.8F,
+					effectRadius * 4.5F, energy, blast.seed(), blast.hitFace()));
+		}
+		VerdictEnvironmentLight.capture(event, lights);
 		if (shader == null || (WINDUPS.isEmpty() && BLASTS.isEmpty())) return;
 
 		var camera = event.getCamera().getPosition();
@@ -188,7 +228,6 @@ public final class SacredVerdictBlastRenderer {
 			float age = blast.age(now);
 			if (age < BURST_END) {
 				float radius = (float) blast.radius();
-				AABB playerBounds = client.player == null ? null : client.player.getBoundingBox();
 				float recovery = flashRecovery(blast.center(), blast.radius(), playerBounds, center.length());
 				float extent = radius * (recovery > 0 && age < 6.55F ? 2.40F : 1.20F);
 				Vector4f area = bounds(clip, center, extent);
@@ -317,7 +356,7 @@ public final class SacredVerdictBlastRenderer {
 	static void previewSparks(float age, Vec3 center, float radius, Matrix4f clip, Matrix4f projection,
 			RenderTarget scene, ShaderInstance shader, boolean recolor) {
 		List<SparkDraw> draws = new ArrayList<>();
-		collectSparks(new Blast(center, radius, 0, 1, 23, PREVIEW_SPARKS), age, center, clip, projection, scene, draws);
+		collectSparks(new Blast(center, radius, 0, 1, 23, PREVIEW_SPARKS, null), age, center, clip, projection, scene, draws);
 		if (!draws.isEmpty()) EffectPalette.drawScreenLight(shader, recolor, () -> drawSparks(draws));
 	}
 
@@ -388,10 +427,10 @@ public final class SacredVerdictBlastRenderer {
 	private record Frame(Matrix4f inverseClip, Vector3f right, Vector3f up, List<Draw> visible, List<SparkDraw> sparks) {
 	}
 
-	private record Windup(Vec3 center, double radius, long start, int seed) {
+	private record Windup(Vec3 center, double radius, long start, int seed, Direction hitFace) {
 	}
 
-	private record Blast(Vec3 center, double radius, long start, double speed, int seed, List<Spark> sparks) {
+	private record Blast(Vec3 center, double radius, long start, double speed, int seed, List<Spark> sparks, Direction hitFace) {
 		float age(double now) {
 			return BURST_START + (float) (Math.max(0, now - start) * speed * ReliquaryClientConfig.ACCEPTED_SPEED / REFERENCE_SPEED);
 		}
