@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -40,6 +41,8 @@ import org.lwjgl.opengl.GL30;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /** 先保存世界深度，在云和后处理完成后染屏及叠加光效。 */
@@ -138,6 +141,7 @@ public final class HexSealCastRenderer {
 		var clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
 		var vertices = new HexSealCastGeometry.Mesh(clip, camera, scene.viewWidth, scene.viewHeight);
 		float tint = 0, distortion = 0;
+		List<VerdictEnvironmentLight.Source> lights = new ArrayList<>();
 		boolean maskBody = false;
 		boolean first = client.options.getCameraType().isFirstPerson();
 		for (Cast cast : CASTS.values()) {
@@ -151,6 +155,23 @@ public final class HexSealCastRenderer {
 				axis = caster.getViewVector(partial);
 			}
 			float age = cast.age(now);
+			if (packet.phase() == Phase.WINDUP) {
+				float ready = HexSealCastGeometry.smooth(-5, -3.9F, age)
+						* (1 - HexSealCastGeometry.smooth(-.24F, 0, age));
+				lights.add(VerdictEnvironmentLight.point(Effect.HEX_SEAL, origin.add(axis.scale(.72)), 2.3F, 2.6F,
+						.28F * ready, 0, null, 0x9E78DE, .46F, true));
+			} else {
+				float reach = (float) packet.range() * (.66F + .34F * HexSealCastGeometry.smooth(0, .38F, age));
+				float film = HexSealCastGeometry.smooth(0, .25F, age)
+						* (1 - HexSealCastGeometry.smooth(1.46F, 5.3F, age));
+				float sweep = .24F + .76F * HexSealCastGeometry.smooth(0, 2.7F, age);
+				float distanceAlong = reach * sweep;
+				float spread = (float) (distanceAlong * Math.sin(packet.halfAngle()));
+				Vec3 center = origin.add(axis.scale(distanceAlong * Math.cos(packet.halfAngle())));
+				float spill = Mth.clamp((float) packet.range() * .11F, 1.4F, 3.2F);
+				lights.add(VerdictEnvironmentLight.disc(Effect.HEX_SEAL, center, axis.normalize(), spread, spill,
+						(float) Math.ceil(packet.range() * Math.sin(packet.halfAngle()) + spill), .76F * film, 0xA278E6, .57F));
+			}
 			float distance = self ? 0 : (float) client.player.getEyePosition(partial).distanceTo(origin);
 			float close = 1 - HexSealCastGeometry.smooth(11, 20, distance);
 			float personal = self && first ? 0.72F : 1;
@@ -161,6 +182,7 @@ public final class HexSealCastRenderer {
 			cast.shape().draw(vertices, origin, axis, age, self && first);
 			maskBody |= self && !first;
 		}
+		VerdictEnvironmentLight.submit(event, lights);
 		screenTint = tint;
 		if (vertices.isEmpty() && tint < 0.002F && distortion < 0.002F) return;
 		var body = new HexSealCastGeometry.Mesh(clip, camera, scene.viewWidth, scene.viewHeight);

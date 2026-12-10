@@ -35,6 +35,19 @@ uniform vec3 NearOrigin1;
 uniform vec3 NearOrigin2;
 uniform vec3 NearOrigin3;
 
+uniform int LightKind0;
+uniform mat4 LightGeometry0;
+uniform mat4 LightExtra0;
+uniform int LightKind1;
+uniform mat4 LightGeometry1;
+uniform mat4 LightExtra1;
+uniform int LightKind2;
+uniform mat4 LightGeometry2;
+uniform mat4 LightExtra2;
+uniform int LightKind3;
+uniform mat4 LightGeometry3;
+uniform mat4 LightExtra3;
+
 in vec2 screenUv;
 out vec4 fragColor;
 
@@ -99,7 +112,7 @@ float visibility(sampler2D field, Grid coarse, Grid nearGrid, vec3 start, vec3 e
     float reach = length(ray);
     if (reach <= GRID_EPSILON) return 1.0;
     vec3 direction = ray / reach;
-    if (coarse.stepSize == 1.0) {
+    if (coarse.stepSize == 1.0 || !containsPoint(nearGrid, end)) {
         return occluded(field, coarse, start, direction, reach) ? 0.0 : 1.0;
     }
 
@@ -117,9 +130,65 @@ float visibility(sampler2D field, Grid coarse, Grid nearGrid, vec3 start, vec3 e
     return occluded(field, nearGrid, start + direction * boundary, direction, reach - boundary) ? 0.0 : 1.0;
 }
 
+// 在三段弧刃上分别求最近点，保持与终斩本体同一半径、倾斜和退光方向。
+vec3 bladeAnchor(vec3 p, vec3 data) {
+    vec3 closest = vec3(0.0);
+    float best = 1e20;
+    for (int i = 0; i < 3; i++) {
+        float index = float(i);
+        float heading = index * 2.0943951 - .84 + .36 * (1.0 - exp(-data.y * .48));
+        vec2 axis = vec2(cos(heading), sin(heading));
+        vec2 crossAxis = vec2(-axis.y, axis.x);
+        float span = .94 + .12 * sin(index * 2.37);
+        float angle = clamp(atan(dot(p.xz, crossAxis), dot(p.xz, axis)), -span, span);
+        float angular = angle / span;
+        float radius = max(.016, data.x - data.z * (.052 + .14 * angular * angular)
+                + data.z * .018 * sin(angle * 4.1 + index));
+        vec2 xz = (axis * cos(angle) + crossAxis * sin(angle)) * radius;
+        vec2 tilt = axis * (.12 + index * .018) + crossAxis * (i == 1 ? -.16 : .16);
+        vec3 point = vec3(xz.x, .78 + .18 * index + dot(xz, tilt), xz.y);
+        float distanceSquared = dot(point - p, point - p);
+        if (distanceSquared < best) {
+            best = distanceSquared;
+            closest = point;
+        }
+    }
+    return closest;
+}
+
+vec3 closestLight(vec3 point, int kind, mat4 geometry, mat4 extra) {
+    if (kind == 1) return geometry[0].xyz * clamp(dot(point, geometry[0].xyz), 0.0, geometry[0].w);
+    if (kind == 2) {
+        vec3 radial = point - geometry[0].xyz * dot(point, geometry[0].xyz);
+        return radial * min(1.0, geometry[0].w / max(.001, length(radial)));
+    }
+    if (kind == 3) {
+        vec3 nearest = vec3(0.0);
+        float best = 1e20;
+        for (int i = 0; i < 6; i++) {
+            vec4 anchor = i < 4 ? geometry[i] : extra[i - 4];
+            if (anchor.w == 0.0) continue;
+            vec3 delta = anchor.xyz - point;
+            float distanceSquared = dot(delta, delta);
+            if (distanceSquared < best) {
+                best = distanceSquared;
+                nearest = anchor.xyz;
+            }
+        }
+        return nearest;
+    }
+    if (kind == 4) return bladeAnchor(point, geometry[0].xyz);
+    return vec3(0.0);
+}
+
 vec3 illuminate(sampler2D field, vec4 light, vec3 color, vec4 origin, int size,
-        vec3 face, vec3 nearOrigin, vec3 surface, vec3 normal, vec3 scene) {
-    vec3 delta = light.xyz - surface;
+        vec3 face, vec3 nearOrigin, int kind, mat4 geometry, mat4 extra, vec3 surface, vec3 normal, vec3 scene) {
+    vec3 local = surface - light.xyz;
+    if (kind == 4 && (length(local.xz) > geometry[0].x + light.w || abs(local.y - 1.0) > .4 * geometry[0].x + light.w + .4)) {
+        return vec3(0.0);
+    }
+    vec3 emitter = light.xyz + closestLight(local, kind, geometry, extra);
+    vec3 delta = emitter - surface;
     float distance = length(delta);
     float relative = distance / max(.01, light.w);
     if (relative >= 1.0) return vec3(0.0);
@@ -128,7 +197,16 @@ vec3 illuminate(sampler2D field, vec4 light, vec3 color, vec4 origin, int size,
     Grid coarse = Grid(origin.xyz, origin.w, size, 0);
     Grid nearGrid = Grid(nearOrigin, 1.0, NEAR_SIZE, size * ((size + SLICES_PER_ROW - 1) / SLICES_PER_ROW));
     vec3 start = surface + normal * .06;
-    float visible = visibility(field, coarse, nearGrid, start, light.xyz);
+    float visible = visibility(field, coarse, nearGrid, start, emitter);
+    if (visible == 0.0 && kind == 1) {
+        // 最近的束段可能在墙内。只测试紧邻的实际束段，各自仍要经过遮挡检查。
+        float along = dot(emitter - light.xyz, geometry[0].xyz);
+        float inset = .5 * light.w;
+        vec3 left = light.xyz + geometry[0].xyz * clamp(along - inset, 0.0, geometry[0].w);
+        vec3 right = light.xyz + geometry[0].xyz * clamp(along + inset, 0.0, geometry[0].w);
+        visible = .60 * max(visibility(field, coarse, nearGrid, start, left),
+                visibility(field, coarse, nearGrid, start, right));
+    }
     if (dot(face, face) > .5) {
         // 光源在命中面的切平面上取样，保留墙后的遮挡并柔化坑壁阴影。
         vec3 tangent = abs(face.y) < .5 ? normalize(cross(face, vec3(0, 1, 0))) : vec3(1, 0, 0);
@@ -169,10 +247,10 @@ void main() {
     vec3 crossed = cross(dx, dy);
     vec3 normal = crossed * inversesqrt(max(dot(crossed, crossed), 1e-20));
     if (dot(normal, -surface) < 0.0) normal = -normal;
-    vec3 energy = illuminate(LightField0, LightCenter0, LightColor0, FieldOrigin0, FieldSize0, LightFace0, NearOrigin0, surface, normal, scene.rgb);
-    if (LightCount > 1) energy += illuminate(LightField1, LightCenter1, LightColor1, FieldOrigin1, FieldSize1, LightFace1, NearOrigin1, surface, normal, scene.rgb);
-    if (LightCount > 2) energy += illuminate(LightField2, LightCenter2, LightColor2, FieldOrigin2, FieldSize2, LightFace2, NearOrigin2, surface, normal, scene.rgb);
-    if (LightCount > 3) energy += illuminate(LightField3, LightCenter3, LightColor3, FieldOrigin3, FieldSize3, LightFace3, NearOrigin3, surface, normal, scene.rgb);
+    vec3 energy = illuminate(LightField0, LightCenter0, LightColor0, FieldOrigin0, FieldSize0, LightFace0, NearOrigin0, LightKind0, LightGeometry0, LightExtra0, surface, normal, scene.rgb);
+    if (LightCount > 1) energy += illuminate(LightField1, LightCenter1, LightColor1, FieldOrigin1, FieldSize1, LightFace1, NearOrigin1, LightKind1, LightGeometry1, LightExtra1, surface, normal, scene.rgb);
+    if (LightCount > 2) energy += illuminate(LightField2, LightCenter2, LightColor2, FieldOrigin2, FieldSize2, LightFace2, NearOrigin2, LightKind2, LightGeometry2, LightExtra2, surface, normal, scene.rgb);
+    if (LightCount > 3) energy += illuminate(LightField3, LightCenter3, LightColor3, FieldOrigin3, FieldSize3, LightFace3, NearOrigin3, LightKind3, LightGeometry3, LightExtra3, surface, normal, scene.rgb);
     float exposure = mix(1.7, 1.6, ProtectedExposure);
     vec3 received = vec3(1.0) - exp(-energy * exposure);
     fragColor = vec4(scene.rgb + (1.0 - scene.rgb) * received, scene.a);

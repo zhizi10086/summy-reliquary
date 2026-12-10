@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
+import com.summy.reliquary.effect.DivineBarrierShape;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.DivineBarrierMessage;
 import net.minecraft.client.Minecraft;
@@ -24,6 +25,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+
+import static com.summy.reliquary.client.VerdictEnvironmentLight.smooth;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -106,21 +109,57 @@ public final class DivineBarrierRenderer {
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
 		double now = tick + event.getPartialTick();
 		List<Draw> draws = new ArrayList<>();
+		List<VerdictEnvironmentLight.Source> lights = new ArrayList<>();
 		for (Barrier barrier : BARRIERS.values()) {
 			var shape = barrier.snapshot.shape();
 			Vec3 center = shape.center().subtract(camera);
 			float extent = (float) Math.hypot(shape.halfWidth(), shape.halfHeight()) + 0.75F;
+			barrier.impacts.removeIf(impact -> now - impact.tick() >= IMPACT_TICKS);
+			float age = (float) (now - barrier.startTick);
+			float remaining = (float) (barrier.endTick - now);
+			float phase = Math.min(age, remaining);
+			if (phase < CLOSE_TICKS) {
+				float opening = smooth(0, 7, phase);
+				float energy = (remaining < age ? .16F : .46F)
+						* smooth(0, 2.1F, phase) * (1 - smooth(7, CLOSE_TICKS, phase));
+				List<Vec3> rim = new ArrayList<>(6);
+				for (int i = 0; i < 6; i++) {
+					double angle = i * Math.PI / 3;
+					double x = shape.halfWidth() * Math.cos(angle);
+					double y = shape.halfHeight() * Math.sin(angle);
+					double horizontal = Math.max(-shape.halfWidth(), Math.min(shape.halfWidth(), x * opening * (3.1 / 3)));
+					double vertical = Math.max(-shape.halfHeight(), Math.min(shape.halfHeight(), y * opening * (2.4 / 2.125)));
+					rim.add(surfacePoint(shape, horizontal, vertical));
+				}
+				lights.add(VerdictEnvironmentLight.anchors(Effect.DIVINE_BARRIER, shape.center(), rim,
+						2.35F, extent + 2.4F, energy, 0xFFE7B4, .59F));
+			}
+			for (Impact impact : barrier.impacts) {
+				float impactAge = (float) (now - impact.tick());
+				float pulse = smooth(0, .8F, impactAge) * (1 - smooth(2, 7, impactAge));
+				lights.add(VerdictEnvironmentLight.point(Effect.DIVINE_BARRIER,
+						surfacePoint(shape, impact.horizontal(), impact.vertical()), 2.6F, 3,
+						(impact.boost() ? .54F : .69F) * pulse, 0, null, 0xFFF1C3, .75F, true));
+			}
 			Vector4f area = RevelationBeamRenderer.bounds(clip, center, center, extent);
 			if (area == null) continue;
-			barrier.impacts.removeIf(impact -> now - impact.tick() >= IMPACT_TICKS);
 			boolean self = event.getCamera().getEntity() != null
 					&& event.getCamera().getEntity().getUUID().equals(barrier.snapshot.owner())
 					&& client.options.getCameraType().isFirstPerson();
 			draws.add(new Draw(barrier, center, area, self));
 		}
+		VerdictEnvironmentLight.submit(event, lights);
 		if (draws.isEmpty()) return;
 		WorldEffectDepth.capture(event);
 		deferred = new Frame(new Matrix4f(clip).invert(), draws, now);
+	}
+
+	private static Vec3 surfacePoint(DivineBarrierShape shape, double horizontal, double vertical) {
+		// 用碰撞曲面的近根还原局部坐标。公式在曲率趋零时仍连续。
+		double xk = horizontal * shape.curvature();
+		double sag = horizontal * xk / (1 + Math.sqrt(Math.max(0, 1 - xk * xk)));
+		return shape.center().add(shape.right().scale(horizontal)).add(shape.up().scale(vertical))
+				.subtract(shape.normal().scale(sag));
 	}
 
 	private static void render(Minecraft client, Frame frame) {

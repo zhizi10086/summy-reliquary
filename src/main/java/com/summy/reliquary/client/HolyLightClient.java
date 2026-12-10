@@ -93,6 +93,16 @@ public final class HolyLightClient {
 			};
 		}
 
+		float cancelledWindup(double now) {
+			if (message.phase() != Phase.CANCEL) return 0;
+			float progress = 1F - (message.duration() - message.progress()) / (float) HolyLightTimeline.WINDUP_TICKS;
+			return HolyLightTimeline.interruptedWhite(now - received, Math.max(0, progress));
+		}
+
+		Vec3 cancelledTop() {
+			return message.from();
+		}
+
 		Column column(double now, float partialTick) {
 			double age = now - received;
 			if (message.phase() == Phase.CANCEL || age < 0) return null;

@@ -7,6 +7,7 @@ import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.WeaponBurstMessage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +24,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+
+import static com.summy.reliquary.client.VerdictEnvironmentLight.smooth;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -82,8 +85,24 @@ public final class WeaponBurstRenderer {
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
 		double now = tick + event.getPartialTick();
 		List<Draw> draws = new ArrayList<>();
+		List<VerdictEnvironmentLight.Source> lights = new ArrayList<>();
 		for (Burst burst : BURSTS) {
 			var effect = burst.effect();
+			float age = (float) (now - burst.startTick());
+			float radius = (float) effect.radius();
+			if (effect.kind() == WeaponBurstMessage.Kind.SHADOW_FINISHER) {
+				float reach = radius * (.18F + .819F * (1 - (float) Math.pow(1 - Math.max(0, Math.min(1, age / 3.25F)), 2.1)));
+				lights.add(VerdictEnvironmentLight.blade(effect.center(), radius, reach, age,
+						.50F * (1 - smooth(2.65F, 7.8F, age))));
+			} else {
+				Vec3 normal = effect.normal();
+				Direction face = effect.kind() == WeaponBurstMessage.Kind.SPEAR_SURFACE
+						? Direction.getNearest(normal.x, normal.y, normal.z) : null;
+				float pulse = smooth(0, .48F, age) * (1 - smooth(1.3F, 6.05F, age));
+				float reach = radius * (.58F + .85F * smooth(0, 2.8F, age));
+				lights.add(VerdictEnvironmentLight.point(Effect.SPEAR_IMPACT, effect.center(), reach, radius * 1.6F,
+						1.25F * pulse, (int) effect.seed(), face, 0xFFE2A8, .68F, false));
+			}
 			Vec3 center = effect.center().subtract(camera);
 			float extent = (float) effect.radius() + 2.1F;
 			Vector4f area = RevelationBeamRenderer.bounds(clip, center, center, extent);
@@ -91,8 +110,9 @@ public final class WeaponBurstRenderer {
 			boolean self = event.getCamera().getEntity() != null
 					&& event.getCamera().getEntity().getId() == effect.casterId()
 					&& client.options.getCameraType().isFirstPerson();
-			draws.add(new Draw(effect, center, area, (float) (now - burst.startTick()), self));
+			draws.add(new Draw(effect, center, area, age, self));
 		}
+		VerdictEnvironmentLight.submit(event, lights);
 		if (draws.isEmpty()) return;
 		WorldEffectDepth.capture(event);
 		deferred = new Frame(new Matrix4f(clip).invert(), draws);

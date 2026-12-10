@@ -23,7 +23,13 @@ import net.minecraft.world.phys.Vec3;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -38,7 +44,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 裁决的客户端局部受光。只读取方块光照和遮挡，颜色合成不回写世界。 */
+/** 合成各技能的客户端环境光。只读取方块光照和遮挡，颜色合成不回写世界。 */
+@Mod.EventBusSubscriber(modid = SummyReliquary.MOD_ID, value = Dist.CLIENT)
 final class VerdictEnvironmentLight {
 	private static final int MAX_LIGHTS = 4;
 	private static final int MAX_FIELD_SIZE = 76;
@@ -46,6 +53,9 @@ final class VerdictEnvironmentLight {
 	private static final int NEAR_HALF_SIZE = 12;
 	private static final int NEAR_SIZE = NEAR_HALF_SIZE * 2 + 1;
 	private static final double FACE_OFFSET = .55;
+	private static final int MOVING_GRID = 8;
+	private static final List<Source> SUBMITTED = new ArrayList<>();
+	private static RenderLevelStageEvent submittedEvent;
 	private static final Map<Key, Field> FIELDS = new HashMap<>();
 	private static ShaderInstance shader;
 	private static RenderTarget colorCopy;
@@ -54,8 +64,71 @@ final class VerdictEnvironmentLight {
 
 	private VerdictEnvironmentLight() {}
 
-	record Source(Vec3 center, float radius, float fieldRadius, float energy, int seed, Direction hitFace) {}
-	private record Key(Vec3 center, float fieldRadius, int seed) {}
+	// 几何类型与着色器同步。点光默认保留裁决的固定采样与面偏移。
+	private enum Shape { POINT, LINE, DISC, ANCHORS, BLADE }
+
+	record Source(Vec3 center, float radius, float fieldRadius, float energy, int seed, Direction hitFace,
+			Effect effect, int baseColor, float blend, boolean moving, Shape shape,
+			Vec3 axis, float extent, List<Vec3> anchors) {
+		Source(Vec3 center, float radius, float fieldRadius, float energy, int seed, Direction hitFace) {
+			this(center, radius, fieldRadius, energy, seed, hitFace, Effect.SACRED_VERDICT,
+					0xFFF1C9, .82F, false, Shape.POINT, Vec3.ZERO, 0, List.of());
+		}
+
+		private int color() {
+			return EffectPalette.adjustColor(ReliquaryClientConfig.palette(effect), baseColor, blend);
+		}
+
+		private Key key(Vec3 camera) {
+			if (!moving) return new Key(center, center, fieldRadius, seed);
+			Vec3 middle = shape == Shape.LINE ? center.add(axis.scale(fieldRadius - radius)) : center;
+			Vec3 region = tile(middle);
+			// 长束的细网格靠近观察者。远处粗网格始终覆盖完整束轴。
+			Vec3 near = shape == Shape.LINE && (fieldRadius + MOVING_GRID) * 2 > MAX_FIELD_SIZE - 4 ? tile(center.add(axis.scale(
+					Mth.clamp(camera.subtract(center).dot(axis), 0, extent)))) : region;
+			return new Key(region, near, fieldRadius + MOVING_GRID, 0);
+		}
+
+		private static Vec3 tile(Vec3 point) {
+			return new Vec3(grid(point.x), grid(point.y), grid(point.z));
+		}
+
+		private static double grid(double coordinate) {
+			return Math.floor(coordinate / MOVING_GRID) * MOVING_GRID + MOVING_GRID * .5;
+		}
+	}
+
+	static Source point(Effect effect, Vec3 center, float radius, float fieldRadius, float energy, int seed,
+			Direction face, int color, float blend, boolean moving) {
+		return new Source(center, radius, fieldRadius, energy, seed, face, effect, color, blend, moving,
+				Shape.POINT, Vec3.ZERO, 0, List.of());
+	}
+
+	static Source line(Effect effect, Vec3 start, Vec3 axis, float length, float radius, float maxLength,
+			float energy, int color, float blend) {
+		return new Source(start, radius, (float) Math.ceil(maxLength * .5F + radius), energy, 0, null,
+				effect, color, blend, true, Shape.LINE, axis, length, List.of());
+	}
+
+	static Source disc(Effect effect, Vec3 center, Vec3 axis, float span, float radius, float fieldRadius,
+			float energy, int color, float blend) {
+		return new Source(center, radius, fieldRadius, energy, 0, null, effect, color, blend, true,
+				Shape.DISC, axis, span, List.of());
+	}
+
+	static Source anchors(Effect effect, Vec3 center, List<Vec3> points, float radius, float fieldRadius,
+			float energy, int color, float blend) {
+		return new Source(center, radius, fieldRadius, energy, 0, null, effect, color, blend, true,
+				Shape.ANCHORS, Vec3.ZERO, 0, List.copyOf(points));
+	}
+
+	static Source blade(Vec3 center, float radius, float reach, float age, float energy) {
+		float edgeRadius = Mth.clamp(.9F + radius * .24F, 1.25F, 3F);
+		return new Source(center, edgeRadius, radius + edgeRadius + 2F, energy, 0, null,
+				Effect.SHADOW_FINISHER, 0xBF81F5, .64F, false, Shape.BLADE,
+				new Vec3(reach, age, radius), 0, List.of());
+	}
+	private record Key(Vec3 center, Vec3 nearCenter, float fieldRadius, int seed) {}
 	private record Light(Source source, Field field) {}
 	private record Frame(Matrix4f inverseClip, Vec3 camera, List<Light> lights) {}
 	private record BlockSample(List<AABB> boxes, int block, int sky) {}
@@ -70,6 +143,8 @@ final class VerdictEnvironmentLight {
 
 	static void reset() {
 		deferred = null;
+		SUBMITTED.clear();
+		submittedEvent = null;
 		FIELDS.values().forEach(Field::close);
 		FIELDS.clear();
 		if (colorCopy != null) colorCopy.destroyBuffers();
@@ -77,41 +152,74 @@ final class VerdictEnvironmentLight {
 		level = null;
 	}
 
-	static void capture(RenderLevelStageEvent event, List<Source> sources) {
+	static float smooth(float from, float to, float age) {
+		float t = Mth.clamp((age - from) / (to - from), 0, 1);
+		return t * t * (3 - 2 * t);
+	}
+
+	static void submit(RenderLevelStageEvent event, List<Source> sources) {
+		if (submittedEvent != event) {
+			SUBMITTED.clear();
+			submittedEvent = event;
+		}
+		SUBMITTED.addAll(sources);
+	}
+
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public static void capture(RenderLevelStageEvent event) {
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || SalvationWhiteLayer.inShadowPass()) return;
 		Minecraft client = Minecraft.getInstance();
+		deferred = null;
+		List<Source> sources = submittedEvent == event ? List.copyOf(SUBMITTED) : List.of();
+		SUBMITTED.clear();
+		submittedEvent = null;
 		if (level != client.level) {
 			reset();
 			level = client.level;
 		}
-		deferred = null;
 		if (shader == null || level == null) return;
 		Vec3 camera = event.getCamera().getPosition();
-		int color = EffectPalette.adjustColor(ReliquaryClientConfig.palette(Effect.SACRED_VERDICT), 0xFFF1C9, .82F);
-		// 双黑配色没有可用于照亮环境的辐射能量。
-		if (color == 0) sources = List.of();
-		List<Source> selected = sources.stream().filter(source -> source.energy() > .001F)
+		List<Source> ranked = sources.stream().filter(source -> source.energy() > .001F && source.color() != 0)
 				.map(source -> offsetFromSurface(source, client.level))
 				.sorted(Comparator.comparingDouble(source -> -priority(source, camera)))
-				.limit(MAX_LIGHTS).toList();
-		// 同一帧的裁决光源共用方块采样。
+				.toList();
+		List<Source> selected = new ArrayList<>(MAX_LIGHTS);
+		for (Source candidate : ranked) {
+			if (selected.stream().anyMatch(active -> sharesPointSlot(active, candidate))) continue;
+			selected.add(candidate);
+			if (selected.size() == MAX_LIGHTS) break;
+		}
 		var samples = new Long2ObjectOpenHashMap<BlockSample>();
 		List<Light> lights = new ArrayList<>(selected.size());
+		List<Key> active = new ArrayList<>(selected.size());
 		for (Source source : selected) {
-			Key key = new Key(source.center(), source.fieldRadius(), source.seed());
-			Field field = FIELDS.computeIfAbsent(key, ignored -> new Field(source));
+			Key key = source.key(camera);
+			active.add(key);
+			Field field = FIELDS.computeIfAbsent(key, Field::new);
 			field.update(level, samples);
 			lights.add(new Light(source, field));
 		}
 		FIELDS.entrySet().removeIf(entry -> {
-			boolean obsolete = selected.stream().noneMatch(source -> entry.getKey().equals(
-					new Key(source.center(), source.fieldRadius(), source.seed())));
-			if (obsolete) entry.getValue().close();
-			return obsolete;
+			if (active.contains(entry.getKey())) return false;
+			entry.getValue().close();
+			return true;
 		});
 		if (lights.isEmpty()) return;
 		WorldEffectDepth.capture(event);
 		Matrix4f clip = new Matrix4f(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
 		deferred = new Frame(clip.invert(), camera, lights);
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGH)
+	public static void composite(RenderLevelStageEvent event) {
+		if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && !SalvationWhiteLayer.inShadowPass()) {
+			render(Minecraft.getInstance().getMainRenderTarget());
+		}
+	}
+
+	@SubscribeEvent
+	public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+		reset();
 	}
 
 	private static Source offsetFromSurface(Source source, ClientLevel level) {
@@ -126,15 +234,34 @@ final class VerdictEnvironmentLight {
 			boolean occupied = state.canOcclude() && state.getOcclusionShape(level, block).toAabbs().stream()
 					.anyMatch(box -> box.contains(local));
 			if (!occupied) {
-				return new Source(center, source.radius(), source.fieldRadius(), source.energy(), source.seed(), source.hitFace());
+				return new Source(center, source.radius(), source.fieldRadius(), source.energy(), source.seed(),
+						source.hitFace(), source.effect(), source.baseColor(), source.blend(), source.moving(),
+						source.shape(), source.axis(), source.extent(), source.anchors());
 			}
 		}
 		return source;
 	}
 
+	// 同类近点取先排序的一笔，避免一次成群落光或数面屏障的重合命中占满预算。
+	private static boolean sharesPointSlot(Source a, Source b) {
+		return a.moving() && b.moving() && a.shape() == Shape.POINT && b.shape() == Shape.POINT
+				&& a.effect() == b.effect() && a.center().distanceToSqr(b.center()) < .64;
+	}
+
 	private static double priority(Source source, Vec3 camera) {
 		double radiusSquared = source.radius() * source.radius();
-		return source.energy() * radiusSquared / (radiusSquared + source.center().distanceToSqr(camera));
+		Vec3 relative = camera.subtract(source.center());
+		if (source.shape() == Shape.LINE) {
+			relative = relative.subtract(source.axis().scale(Mth.clamp(relative.dot(source.axis()), 0, source.extent())));
+		}
+		if (source.shape() == Shape.ANCHORS) {
+			double distance = source.anchors().stream().mapToDouble(camera::distanceToSqr).min().orElse(relative.lengthSqr());
+			return source.energy() * radiusSquared / (radiusSquared + distance);
+		}
+		double reach = source.shape() == Shape.DISC ? source.extent()
+				: source.shape() == Shape.BLADE ? source.axis().x : 0;
+		double near = Math.max(0, relative.length() - reach);
+		return source.energy() * radiusSquared / (radiusSquared + near * near);
 	}
 
 	static void render(RenderTarget scene) {
@@ -174,10 +301,10 @@ final class VerdictEnvironmentLight {
 			shader.safeGetUniform("InverseClip").set(frame.inverseClip());
 			shader.safeGetUniform("LightCount").set(frame.lights().size());
 			shader.safeGetUniform("ProtectedExposure").set(ReliquaryClientConfig.nearLightMode().dimmed() ? 1F : 0F);
-			int color = EffectPalette.adjustColor(ReliquaryClientConfig.palette(Effect.SACRED_VERDICT), 0xFFF1C9, .82F);
 			for (int i = 0; i < MAX_LIGHTS; i++) {
 				Light light = frame.lights().get(Math.min(i, frame.lights().size() - 1));
 				Source source = light.source();
+				int color = source.color();
 				Field field = light.field();
 				shader.setSampler("LightField" + i, field.texture);
 				Vec3 center = source.center().subtract(frame.camera());
@@ -191,6 +318,7 @@ final class VerdictEnvironmentLight {
 				shader.safeGetUniform("NearOrigin" + i).set((float) nearOrigin.x, (float) nearOrigin.y, (float) nearOrigin.z);
 				Vec3 normal = source.hitFace() == null ? Vec3.ZERO : Vec3.atLowerCornerOf(source.hitFace().getNormal());
 				shader.safeGetUniform("LightFace" + i).set((float) normal.x, (float) normal.y, (float) normal.z);
+				bindShape(i, source);
 			}
 			shader.apply();
 			RenderSystem.disableDepthTest();
@@ -222,6 +350,23 @@ final class VerdictEnvironmentLight {
 		}
 	}
 
+	private static void bindShape(int slot, Source source) {
+		Matrix4f geometry = new Matrix4f().zero();
+		Matrix4f extra = new Matrix4f().zero();
+		if (source.shape() == Shape.ANCHORS) {
+			for (int i = 0; i < source.anchors().size(); i++) {
+				Vec3 point = source.anchors().get(i).subtract(source.center());
+				(i < 4 ? geometry : extra).setColumn(i % 4, new Vector4f((float) point.x, (float) point.y, (float) point.z, 1));
+			}
+		} else {
+			Vec3 data = source.axis();
+			geometry.setColumn(0, new Vector4f((float) data.x, (float) data.y, (float) data.z, source.extent()));
+		}
+		shader.safeGetUniform("LightKind" + slot).set(source.shape().ordinal());
+		shader.safeGetUniform("LightGeometry" + slot).set(geometry);
+		shader.safeGetUniform("LightExtra" + slot).set(extra);
+	}
+
 	/** 使用整格对齐的遮挡体素，并记录场景原有的天空光和方块光。 */
 	private static final class Field {
 		final Vec3 origin;
@@ -236,13 +381,13 @@ final class VerdictEnvironmentLight {
 		boolean allocated;
 		long updated = Long.MIN_VALUE;
 
-		Field(Source source) {
+		Field(Key source) {
 			step = Math.max(1, (float) Math.ceil(source.fieldRadius() * 2 / (MAX_FIELD_SIZE - 4)));
 			size = Math.min(MAX_FIELD_SIZE, (int) Math.ceil(source.fieldRadius() * 2 / step) + 4);
 			double reach = size * step * .5;
 			origin = new Vec3(Math.floor((source.center().x - reach) / step) * step,
 					Math.floor((source.center().y - reach) / step) * step, Math.floor((source.center().z - reach) / step) * step);
-			nearOrigin = Vec3.atLowerCornerOf(BlockPos.containing(source.center())
+			nearOrigin = Vec3.atLowerCornerOf(BlockPos.containing(source.nearCenter())
 					.offset(-NEAR_HALF_SIZE, -NEAR_HALF_SIZE, -NEAR_HALF_SIZE));
 			width = (step > 1 ? Math.max(size, NEAR_SIZE) : size) * SLICES_PER_ROW;
 			coarseHeight = packedHeight(size);
