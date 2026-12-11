@@ -55,7 +55,7 @@ public final class ShadowStrikes {
 			return null;
 		}
 		for (Hit ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
-			if (ancestor.target == target && ancestor.robe && ancestor.suspended++ == 0) {
+			if (ancestor.target == target && ancestor.watchLoss && ancestor.suspended++ == 0) {
 				ancestor.sample();
 			}
 		}
@@ -104,13 +104,16 @@ public final class ShadowStrikes {
 			CURRENT.set(hit.parent);
 		}
 		for (Hit ancestor = hit.parent; ancestor != null; ancestor = ancestor.parent) {
-			if (ancestor.target == hit.target && ancestor.robe && --ancestor.suspended == 0) {
+			if (ancestor.target == hit.target && ancestor.watchLoss && --ancestor.suspended == 0) {
 				ancestor.snapshot();
 			}
 		}
-		if (completed && hit.robe && hit.qualified) {
+		if (completed && hit.qualified && hit.watchLoss) {
 			hit.sample();
-			if (hit.calledMultiplier || hit.lost) {
+			if (hit.stackEligible && hit.lost) {
+				ShadowDash.recordDamagingSlash(hit.player);
+			}
+			if (hit.robe && (hit.calledMultiplier || hit.lost)) {
 				breakRobe(hit.player, hit.target, hit.slash);
 			}
 		}
@@ -119,7 +122,7 @@ public final class ShadowStrikes {
 	/** 在图腾恢复生命与吸收之前留住本笔已经发生的损失。 */
 	public static void beforeTotem(LivingEntity target, DamageSource source) {
 		Hit hit = matching(target, source);
-		if (hit != null && hit.robe && hit.qualified) {
+		if (hit != null && hit.watchLoss && hit.qualified) {
 			hit.sample();
 		}
 	}
@@ -193,6 +196,8 @@ public final class ShadowStrikes {
 		private final Slash slash;
 		private final boolean robe;
 		private final boolean multiplier;
+		private final boolean stackEligible;
+		private final boolean watchLoss;
 		private boolean qualified;
 		private boolean calledMultiplier;
 		private boolean lost;
@@ -213,7 +218,9 @@ public final class ShadowStrikes {
 			this.slash = slash;
 			this.robe = robe;
 			this.multiplier = multiplier;
-			if (robe) {
+			this.stackEligible = player != null && slash != null && !slash.finisher;
+			this.watchLoss = robe || stackEligible;
+			if (watchLoss) {
 				snapshot();
 			}
 		}

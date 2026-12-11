@@ -1015,7 +1015,6 @@ public final class ForgeDevCheck {
 			for (int i = 1; i < duration; i++) {
 				ShadowDash.tickServer(player.getServer());
 			}
-			float theory = ShadowDash.heavyDamage(player);
 			float bossHealth = boss.getHealth();
 			ShadowDash.tickServer(player.getServer());
 			float bossOrdinary = bossHealth - boss.getHealth();
@@ -1025,6 +1024,7 @@ public final class ForgeDevCheck {
 				}
 			}
 			float addOrdinary = add == null ? 0.0F : 200.0F - add.getHealth();
+			float theory = ShadowDash.heavyDamage(player);
 			float preFinish = boss.getHealth();
 			float addPreFinish = add == null ? 0.0F : add.getHealth();
 			boolean hiddenBeforeFinisher = DemonShadow.hidden(player);
@@ -18874,7 +18874,7 @@ public final class ForgeDevCheck {
 				&& com.summy.reliquary.effect.DemonPact.blackHeartRefillRemainingForTest(player) == refillBefore;
 		near.discard();
 		far.discard();
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		// 不戴咒印 → 不触发
 		clearSpiritAltar(player);
@@ -18890,7 +18890,7 @@ public final class ForgeDevCheck {
 		}
 		boolean noMarkNoShatter = far2.getHealth() >= 200.0F;
 		far2.discard();
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		log("武器联动·咒印（1.7.10）：戴咒印时强力斩击触发黑心爆发 → 18 格内（4 格处、未被打标记）的敌人掉血="
 				+ String.format("%.1f", farLost) + "（应 " + String.format("%.0f", markShatter) + "）="
@@ -18934,7 +18934,7 @@ public final class ForgeDevCheck {
 		int levelAfterHeavy = hellfireLevel(markTarget);
 		boolean markHellfire = levelAfterMark == 1 && levelAfterSlash == 1 && levelAfterHeavy == 2;
 		markTarget.discard();
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		// 目标原本就有 2 层（别人叠的）→ 标记 +1 = 3 层 → 斩击 +1 = 4 层 → 只退 1 = 3 层（别人的 2 层原样保留）
 		clearNearbyMonsters(player, 24.0D);
@@ -18955,7 +18955,7 @@ public final class ForgeDevCheck {
 		int afterSlash2 = hellfireLevel(marked2);
 		boolean onlyOneRemoved = preExisting == 2 && afterMark2 == 3 && afterSlash2 == 3;
 		marked2.discard();
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 		player.getCooldowns().removeCooldown(SummyReliquary.DARK_ARTS.get());
 		log("武器联动·狱火（1.7.10）：戴深渊领主时接触标记给 1 层狱火（0 → " + levelAfterMark
 				+ "）[判定期后续等级序列=" + trace + "]；结算那一刻：斩击让深渊领主再 +1、随后只退掉自己那 1 层 → " + levelAfterSlash
@@ -19001,7 +19001,7 @@ public final class ForgeDevCheck {
 		player.getInventory().clearContent();
 		player.removeAllEffects();
 		player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 		resetDemonPactState(player);
 		resetSinState(player);
 	}
@@ -19031,7 +19031,7 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.HolyMantle.reset();
 		com.summy.reliquary.effect.Abaddon.reset();
 		com.summy.reliquary.effect.Godhead.clearGuards();
-		com.summy.reliquary.effect.ShadowDash.clear();
+		ShadowDash.forget(player);
 
 		net.minecraft.world.damagesource.DamageSource magic = player.damageSources().magic();
 		net.minecraft.world.damagesource.DamageSource fire = player.damageSources().inFire();

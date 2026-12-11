@@ -129,6 +129,7 @@ public final class ReliquaryEvents {
 	@SubscribeEvent
 	public static void onServerStopped(ServerStoppedEvent event) {
 		RevelationBeam.clear();
+		com.summy.reliquary.effect.ShadowDash.clear();
 		com.summy.reliquary.sin.SinEffects.clearAllEnvyTargets();
 		com.summy.reliquary.effect.AngelRoster.clear();
 		com.summy.reliquary.effect.DemonRoster.clear();
@@ -595,6 +596,7 @@ public final class ReliquaryEvents {
 	@SubscribeEvent
 	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
+			com.summy.reliquary.effect.ShadowDash.forget(player);
 			com.summy.reliquary.effect.SacredVerdict.cancelCast(player);
 			// 1.5.8 诊断：离场瞬间的栏位快照 —— 配合登录 / 保存三条日志，用来定位"重登丢饰品"
 			logSlotSnapshot(player, "离场");
@@ -782,6 +784,9 @@ public final class ReliquaryEvents {
 		// 留着它会让新实体拿"旧实体命中前的吸收基线"去还原，表现为复活后魂心 / 护盾数值异常叠加。
 		// 必须放在复制持久化数据**之前**：对账会把多扣的池子点数退回旧实体的 NBT，那正是要带给新实体的。
 		if (event.getOriginal() instanceof ServerPlayer oldPlayer) {
+			if (event.isWasDeath()) {
+				com.summy.reliquary.effect.ShadowDash.forget(oldPlayer);
+			}
 			com.summy.reliquary.effect.DamagePools.forget(oldPlayer);
 			com.summy.reliquary.effect.DemonPact.forget(oldPlayer);
 			com.summy.reliquary.effect.Habit.forget(oldPlayer);
@@ -970,11 +975,8 @@ public final class ReliquaryEvents {
 		}
 		// 受伤无敌帧（1.6.3）：沿用原版逻辑，只把窗口长度改写成"有效窗口 + 10"
 		com.summy.reliquary.effect.CombatTuning.applyWindow(event);
-		// 1.7.5：强力斩击的数值已经是一次「基础斩击」的汇总，不再走一遍增伤乘区
-		boolean suppressBonus = com.summy.reliquary.effect.ShadowDash.suppressOutgoingBonus();
-		if (!suppressBonus) {
-			SpiritAltarSet.onLivingHurt(event);
-		}
+		// 终斩只汇总基础值，在自己的命中事件中结算灵台出伤与承伤。
+		SpiritAltarSet.onLivingHurt(event);
 
 		// 七罪：攻击者是本模组玩家时的增伤与暴怒自伤
 		boolean fixedDamageWithoutBonus = com.summy.reliquary.effect.HolyLightEffect
@@ -988,26 +990,24 @@ public final class ReliquaryEvents {
 		if (event.getSource().getEntity() instanceof ServerPlayer attacker
 				&& attacker != event.getEntity() && !event.isCanceled()
 				&& (regularDamageBonuses || exactDamageBonuses)) {
-			if (!suppressBonus) {
-				// 2.17：定值真伤只走无副作用的正面全伤害模式；普通伤害保持原有全部结算。
-				float sinDamage = exactDamageBonuses
-						? SinEffects.modifyOutgoingAllDamage(attacker, event.getEntity(), event.getAmount())
-						: SinEffects.modifyOutgoingDamage(
-								attacker, event.getEntity(), event.getSource(), event.getAmount());
-				float virtueDamage = exactDamageBonuses
-						? com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingAllDamage(
-								attacker, event.getEntity(), sinDamage)
-						: com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingDamage(
-								attacker, event.getEntity(), event.getSource(), sinDamage);
-				// 圣心 + 神性：同一个「全伤害最终倍率」乘区（相加），并且不吃到本模组的神性伤害上
-				event.setAmount(virtueDamage
-						* finalDamageMultiplier(attacker, event.getSource(), regularDamageBonuses));
-				// SE 的排除标签会跳过死神祝福；ST 兼容层删除后由 SR 对这类定值真伤补一次。
-				if (exactDamageBonuses) {
-					event.setAmount(com.summy.reliquary.compat.EnchantmentReforgedCompat
-							.applyDeathsBlessingToFixedDamage(
-									event.getAmount(), attacker, event.getSource(), true));
-				}
+			// 定值真伤只走无副作用的正面全伤害模式；普通伤害保持原有全部结算。
+			float sinDamage = exactDamageBonuses
+					? SinEffects.modifyOutgoingAllDamage(attacker, event.getEntity(), event.getAmount())
+					: SinEffects.modifyOutgoingDamage(
+							attacker, event.getEntity(), event.getSource(), event.getAmount());
+			float virtueDamage = exactDamageBonuses
+					? com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingAllDamage(
+							attacker, event.getEntity(), sinDamage)
+					: com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingDamage(
+							attacker, event.getEntity(), event.getSource(), sinDamage);
+			// 圣心 + 神性共用「全伤害最终倍率」乘区。
+			event.setAmount(virtueDamage
+					* finalDamageMultiplier(attacker, event.getSource(), regularDamageBonuses));
+			// SE 的排除标签会跳过死神祝福，由 SR 对这类定值真伤补一次。
+			if (exactDamageBonuses) {
+				event.setAmount(com.summy.reliquary.compat.EnchantmentReforgedCompat
+						.applyDeathsBlessingToFixedDamage(
+								event.getAmount(), attacker, event.getSource(), true));
 			}
 		}
 		// 生死逆转：死形态倍率自成一乘区，放在所有既有出伤乘区之后单独相乘。
@@ -1324,6 +1324,7 @@ public final class ReliquaryEvents {
 		if (!(event.getEntity() instanceof ServerPlayer player)) {
 			return;
 		}
+		com.summy.reliquary.effect.ShadowDash.refreshAttackBonus(player);
 		if (com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)
 				|| (com.summy.reliquary.effect.WeaponGates.isRitualWeapon(player.getMainHandItem().getItem())
 						&& (player.isUsingItem() || !com.summy.reliquary.effect.WeaponGates.meleeReady(player)))) {
