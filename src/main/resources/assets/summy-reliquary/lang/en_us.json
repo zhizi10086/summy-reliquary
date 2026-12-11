@@ -1251,7 +1251,7 @@
   "gui.summy_reliquary.config.unavailable": "Settings are loading. Try again shortly.",
   "gui.summy_reliquary.config.remote": "You can change local effects. The server manages multiplayer rules.",
   "gui.summy_reliquary.config.saved": "Changes applied.",
-  "gui.summy_reliquary.config.saving": "Saving…",
+  "gui.summy_reliquary.config.saving": "Saving...",
   "gui.summy_reliquary.config.save_failed": "Couldn't save. Your edits are still here.",
   "gui.summy_reliquary.config.discarded": "Changes discarded.",
   "gui.summy_reliquary.config.confirm_title": "Discard unapplied changes?",

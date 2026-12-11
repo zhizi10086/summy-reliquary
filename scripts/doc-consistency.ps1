@@ -50,6 +50,17 @@ $rootSections = [regex]::Matches($configSource, '\.translation\("config\.summy_r
     ForEach-Object { $_.Groups[1].Value }
 # 列表等定义方法也计入配置键数，同名的不同路径各计一个。
 $configKeyCount = [regex]::Matches($configSource, '\.define\w*\(\s*"').Count
+# 掉落配置按材料重复注册，每档动态生成概率和名单两个键。
+$dropConfigJava = Join-Path (Split-Path $configJava) 'RareMaterialDropConfig.java'
+$dropConfigSource = [System.IO.File]::ReadAllText($dropConfigJava)
+$dropConfigCount = [regex]::Matches($configSource, '\bnew\s+RareMaterialDropConfig\(\s*builder\s*,').Count
+$dropTierLoop = [regex]::Match($dropConfigSource, 'for\s*\(\s*Tier\s+tier\s*:\s*List\.of\(([^)]*)\)')
+$dropTierCount = [regex]::Matches($dropTierLoop.Groups[1].Value, '\bTier\.\w+').Count
+$dropKeysPerTier = [regex]::Matches($dropConfigSource, '\.define\w*\(\s*(?:chanceKey|entitiesKey)\s*,').Count
+if ($dropConfigCount -eq 0 -or $dropTierCount -eq 0 -or $dropKeysPerTier -eq 0) {
+    Add-Problem '无法识别掉落分档配置的定义，请核对配置键统计规则。'
+}
+$configKeyCount += $dropConfigCount * $dropTierCount * $dropKeysPerTier
 
 # 单段键数（例：golden_razor 段）：取 `.push("<段名>")` 到下一个 `builder.pop()` 之间的 `.define*` 数
 function Get-SectionKeyCount([string]$path, [string]$section) {

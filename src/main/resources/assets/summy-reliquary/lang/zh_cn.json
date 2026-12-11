@@ -1249,7 +1249,7 @@
   "gui.summy_reliquary.config.unavailable": "配置尚未加载，稍后再试。",
   "gui.summy_reliquary.config.remote": "可修改本机特效。联机规则由服务器管理。",
   "gui.summy_reliquary.config.saved": "更改已应用。",
-  "gui.summy_reliquary.config.saving": "正在保存…",
+  "gui.summy_reliquary.config.saving": "正在保存……",
   "gui.summy_reliquary.config.save_failed": "保存失败。更改仍在，可以重试。",
   "gui.summy_reliquary.config.discarded": "已放弃本次更改。",
   "gui.summy_reliquary.config.confirm_title": "放弃未应用的更改？",
