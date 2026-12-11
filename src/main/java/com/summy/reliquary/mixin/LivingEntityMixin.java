@@ -60,6 +60,15 @@ public abstract class LivingEntityMixin {
 				&& ShadowStrikes.finisher((LivingEntity) (Object) this, source)) || original.call(source, tag);
 	}
 
+
+	@WrapOperation(method = "actuallyHurt", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"), require = 1)
+	private void summyReliquary$recordCommittedSlash(LivingEntity target, float health, Operation<Void> original,
+			DamageSource source) {
+		ShadowStrikes.recordHealthWrite(target, source, health);
+		original.call(target, health);
+	}
+
 	@Inject(method = "setLastHurtByMob", at = @At("HEAD"), cancellable = true, require = 1)
 	private void summyReliquary$ignoreHiddenAggressor(LivingEntity attacker, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		if ((Object) this instanceof Mob && DemonShadow.hidden(attacker)) {

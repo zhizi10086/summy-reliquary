@@ -470,8 +470,6 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.BooleanValue ENABLE_SHADOW_DASH;
 	/** 暗仪刺刀：技能判定时长（tick） */
 	private static final ForgeConfigSpec.IntValue SHADOW_DARK_ARTS_DURATION_TICKS;
-	/** 暗仪刺刀：基础斩击倍率 */
-	private static final ForgeConfigSpec.DoubleValue SHADOW_DARK_ARTS_MULTIPLIER;
 	/** 接触判定半径 */
 	private static final ForgeConfigSpec.DoubleValue SHADOW_CONTACT_RADIUS;
 	/** 强力斩击半径 */
@@ -1844,9 +1842,6 @@ public final class ReliquaryConfig {
 		SHADOW_CONTACT_RADIUS = builder.comment("贴近目标时的标记范围（格）")
 				.translation("config.summy_reliquary.option.shadow_dash.contact_radius")
 				.defineInRange("contact_radius", 2.0D, 0.5D, 16.0D);
-		SHADOW_DARK_ARTS_MULTIPLIER = builder.comment("暗仪刺刀的终斩伤害倍率；在合格斩击的基础理论值求和后应用。保留旧键以读取已有配置。")
-				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_slash_multiplier")
-				.defineInRange("dark_arts_slash_multiplier", 2.0D, 0.0D, 100.0D);
 		SHADOW_HEAVY_RADIUS = builder.comment("终斩半径（格）")
 				.translation("config.summy_reliquary.option.shadow_dash.heavy_slash_radius")
 				.defineInRange("heavy_slash_radius", 3.0D, 0.5D, 16.0D);
@@ -3236,11 +3231,6 @@ public final class ReliquaryConfig {
 	/** 遁入暗影：技能判定时长（tick）= 加速时长 */
 	public static int shadowDashDurationTicks() {
 		return intOr(SHADOW_DARK_ARTS_DURATION_TICKS, 40);
-	}
-
-	/** 遁入暗影：终斩伤害倍率。 */
-	public static double shadowDashMultiplier() {
-		return doubleOr(SHADOW_DARK_ARTS_MULTIPLIER, 2.0D);
 	}
 
 	/** 遁入暗影：接触判定半径（格） */

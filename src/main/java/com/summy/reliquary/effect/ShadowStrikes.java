@@ -2,6 +2,7 @@ package com.summy.reliquary.effect;
 
 import com.summy.reliquary.ReliquaryEvents;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.compat.EnchantmentReforgedCompat;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.compat.SummyThreatShieldCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
@@ -47,7 +48,7 @@ public final class ShadowStrikes {
 			player = null;
 		}
 		boolean robe = player != null && DemonShadow.robeHidden(player);
-		boolean multiplier = player != null && !source.is(NO_MULTIPLIER) && PlayerFlags.isDemon(player)
+		boolean multiplier = player != null && (slash == null || !slash.finisher) && !source.is(NO_MULTIPLIER) && PlayerFlags.isDemon(player)
 				&& (robe || ShadowDash.isActive(player))
 				&& !HolyLightEffect.isFixedDamageWithoutBonus(source) && !HolyLightEffect.isExactDamage(source)
 				&& CurioHelper.wears(player, SummyReliquary.PENTAGRAM.get());
@@ -59,7 +60,7 @@ public final class ShadowStrikes {
 				ancestor.sample();
 			}
 		}
-		Hit hit = new Hit(parent, target, source, player, slash, robe, multiplier);
+		Hit hit = new Hit(parent, target, source, player, slash, robe, multiplier, amount);
 		CURRENT.set(hit);
 		return hit;
 	}
@@ -75,7 +76,8 @@ public final class ShadowStrikes {
 		}
 		if (hit.multiplier && (DemonShadow.robeHidden(hit.player) || ShadowDash.isActive(hit.player))) {
 			hit.calledMultiplier = true;
-			return amount * (float) ReliquaryConfig.pentagramShadowMultiplier();
+			hit.shadowMultiplier = (float) ReliquaryConfig.pentagramShadowMultiplier();
+			return amount * hit.shadowMultiplier;
 		}
 		return amount;
 	}
@@ -112,12 +114,32 @@ public final class ShadowStrikes {
 		}
 		if (completed && hit.qualified && hit.watchLoss) {
 			hit.sample();
-			if (hit.stackEligible && hit.lost) {
-				ShadowDash.recordDamagingSlash(hit.player);
+			if (hit.stackEligible) {
+				float outgoing = Float.isNaN(hit.outgoingMultiplier)
+						? ReliquaryEvents.previewOrdinarySlash(hit.player, hit.target, hit.source, hit.strikeAmount)
+						: hit.strikeAmount * hit.outgoingMultiplier;
+				ShadowDash.recordOrdinaryDamage(hit.player, outgoing * hit.shadowMultiplier, hit.lost);
 			}
 			if (hit.robe && (hit.calledMultiplier || hit.lost)) {
 				breakRobe(hit.player, hit.target, hit.slash);
 			}
+		}
+	}
+
+	/** 单独记出伤乘区，排除原版无敌帧差额、目标减伤和附带命中。 */
+	public static void recordOutgoing(LivingEntity target, DamageSource source, float before, float after) {
+		Hit hit = matching(target, source);
+		if (hit != null && hit.stackEligible && before > 0.0F && Float.isFinite(after) && after >= 0.0F) {
+			hit.outgoingMultiplier = after / before;
+		}
+	}
+
+
+	/** 最终扣血已通过伤害事件。训练假人会显示这笔数值并保留生命。 */
+	public static void recordHealthWrite(LivingEntity target, DamageSource source, float health) {
+		Hit hit = matching(target, source);
+		if (hit != null && hit.stackEligible && health < target.getHealth()) {
+			hit.lost = true;
 		}
 	}
 
@@ -200,6 +222,9 @@ public final class ShadowStrikes {
 		private final boolean multiplier;
 		private final boolean stackEligible;
 		private final boolean watchLoss;
+		private final float strikeAmount;
+		private float shadowMultiplier = 1.0F;
+		private float outgoingMultiplier = Float.NaN;
 		private boolean qualified;
 		private boolean calledMultiplier;
 		private boolean lost;
@@ -212,7 +237,7 @@ public final class ShadowStrikes {
 		private double debt;
 
 		private Hit(Hit parent, LivingEntity target, DamageSource source, ServerPlayer player, Slash slash,
-				boolean robe, boolean multiplier) {
+				boolean robe, boolean multiplier, float amount) {
 			this.parent = parent;
 			this.target = target;
 			this.source = source;
@@ -222,6 +247,9 @@ public final class ShadowStrikes {
 			this.multiplier = multiplier;
 			this.stackEligible = player != null && slash != null && !slash.finisher;
 			this.watchLoss = robe || stackEligible;
+			// SE 近战乘区已在调用 hurt 前结算，死神祝福·受伤侧不带入累计值。
+			this.strikeAmount = stackEligible
+					? amount * EnchantmentReforgedCompat.shadowSlashDeathsBlessing(player, source) : 0.0F;
 			if (watchLoss) {
 				snapshot();
 			}
