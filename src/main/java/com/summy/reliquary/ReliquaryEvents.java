@@ -570,6 +570,19 @@ public final class ReliquaryEvents {
 		}
 	}
 
+	@SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+	public static void onRicePlayerTick(PlayerTickEvent.Post event) {
+		if (event.getEntity() instanceof ServerPlayer player) RiceHungerLock.afterPlayerTick(player);
+	}
+
+	@SubscribeEvent
+	public static void onRiceUseStart(LivingEntityUseItemEvent.Start event) {
+		if (event.getEntity() instanceof net.minecraft.world.entity.player.Player player
+				&& RiceHungerLock.blocksUse(event.getItem()) && RiceHungerLock.active(player)) {
+			event.setCanceled(true);
+		}
+	}
+
 	/** 吃完 / 喝完一件物品：暴食的高饱和度进食计数 */
 	@SubscribeEvent
 	public static void onUseItemFinish(LivingEntityUseItemEvent.Finish event) {
@@ -764,6 +777,7 @@ public final class ReliquaryEvents {
 	/** 死亡/切换维度后把本模组的存档数据带到新实体上 */
 	@SubscribeEvent
 	public static void onPlayerClone(PlayerEvent.Clone event) {
+		RiceHungerLock.copyEquipLock(event.getOriginal(), event.getEntity());
 		// 1.8.5：先把旧实体的伤害池挂起记录对账并清掉。这张表以 **UUID** 为键，而 UUID 死亡前后不变 ——
 		// 留着它会让新实体拿"旧实体命中前的吸收基线"去还原，表现为复活后魂心 / 护盾数值异常叠加。
 		// 必须放在复制持久化数据**之前**：对账会把多扣的池子点数退回旧实体的 NBT，那正是要带给新实体的。
@@ -1265,8 +1279,13 @@ public final class ReliquaryEvents {
 			event.setCanceled(true);
 			return;
 		}
-		if (RiceHungerLock.tryBlockEating(event.getEntity(), event)) {
-			event.setCancellationResult(InteractionResult.FAIL);
+		var player = event.getEntity();
+		var stack = event.getItemStack();
+		// 空手交互分支仅拦原版食用，空出的本次操作可继续尝试副手。
+		if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals("minecraft")
+				&& RiceHungerLock.blocksUse(stack) && RiceHungerLock.active(player)) {
+			event.setCancellationResult(InteractionResult.PASS);
+			event.setCanceled(true);
 			return;
 		}
 		if (!event.getLevel().isClientSide()) {
@@ -1279,7 +1298,7 @@ public final class ReliquaryEvents {
 		}
 	}
 
-	/** 右击有交互的方块：白饭要在这里也拦一次，"赎罪→美德"也要覆盖这条路径 */
+	/** 右击有交互的方块："赎罪→美德"也要覆盖这条路径 */
 	@SubscribeEvent
 	public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
 		// 遁入暗影（1.7.5）：技能期间禁用右键（使用物品 / 交互）
@@ -1287,10 +1306,6 @@ public final class ReliquaryEvents {
 				&& com.summy.reliquary.effect.ShadowDash.isInvulnerable(dashPlayer)) {
 			event.setCancellationResult(InteractionResult.FAIL);
 			event.setCanceled(true);
-			return;
-		}
-		if (RiceHungerLock.tryBlockEating(event.getEntity(), event)) {
-			event.setCancellationResult(InteractionResult.FAIL);
 			return;
 		}
 		if (!event.getLevel().isClientSide()) {

@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.net.HolyLightMessage;
 import com.summy.reliquary.net.ReliquaryNetworking;
 import net.minecraft.server.level.ServerLevel;
@@ -31,6 +32,7 @@ public final class HolyLightVisuals {
 	}
 
 	static void strike(ServerLevel level, LivingEntity target, Vec3 from, Vec3 to) {
+		ReliquarySounds.play(level, to, ReliquarySounds.HOLY_STRIKE.get(), 1.0F);
 		broadcast(level, new HolyLightMessage(nextId(), HolyLightMessage.Phase.HOLY, level.dimension().location(),
 				target == null ? -1 : target.getId(), target == null ? null : target.getUUID(), from, to, 0, 0));
 	}

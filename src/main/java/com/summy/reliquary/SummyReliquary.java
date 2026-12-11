@@ -509,6 +509,7 @@ public class SummyReliquary {
 		TABS.register(modBus);
 		EFFECTS.register(modBus);
 		PARTICLES.register(modBus);
+		ReliquarySounds.register(modBus);
 		ENTITY_TYPES.register(modBus);
 		TRIGGERS.register(modBus);
 		LOOT_MODIFIER_CODECS.register(modBus);

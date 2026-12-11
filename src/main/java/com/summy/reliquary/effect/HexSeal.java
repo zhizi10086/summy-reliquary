@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.util.CurioHelper;
@@ -119,6 +120,7 @@ public final class HexSeal {
 		var cast = new PendingCast(player, level, level.getGameTime(),
 				Math.toRadians(ReliquaryConfig.hexSealCastAngleDegrees() / 2.0D), ReliquaryConfig.hexSealCastRange());
 		CASTS.put(player.getUUID(), cast);
+		ReliquarySounds.play(level, player.getEyePosition(), ReliquarySounds.HEX_CHARGE.get(), 1.0F);
 		broadcastCast(cast, Phase.WINDUP, Set.of());
 		return true;
 	}
@@ -151,6 +153,7 @@ public final class HexSeal {
 					hits.add(victim.getUUID());
 				}
 			}
+			ReliquarySounds.play(cast.level(), player.getEyePosition(), ReliquarySounds.HEX_BURST.get(), 1.2F);
 			broadcastCast(cast, Phase.BURST, hits);
 		}
 	}

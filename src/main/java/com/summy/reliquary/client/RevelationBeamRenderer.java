@@ -69,6 +69,7 @@ public final class RevelationBeamRenderer {
 	public static void receive(RevelationBeamMessage message) {
 		ClientLevel level = Minecraft.getInstance().level;
 		changeLevel(level);
+		if (level != null) BeamSounds.accept(level, message);
 		if (level == null || message.remainingTicks() <= 0) {
 			BEAMS.remove(message.id());
 			return;
@@ -82,6 +83,7 @@ public final class RevelationBeamRenderer {
 		HolyLightClient.changeLevel(level);
 		if (currentLevel != level) {
 			BEAMS.clear();
+			BeamSounds.clear();
 			deferred = null;
 			currentLevel = level;
 		}

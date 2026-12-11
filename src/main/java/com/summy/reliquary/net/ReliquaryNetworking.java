@@ -14,8 +14,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * SR 1.21.1 强类型 Payload 网络通道。
  */
 public final class ReliquaryNetworking {
-	/** 协议版本；客户端与服务端必须一致。20 增加暗影隐身和撤离圈目标。 */
-	public static final String VERSION = "32";
+	/** 协议版本；客户端与服务端必须一致。33 同步白饭佩戴锁剩余秒数。 */
+	public static final String VERSION = "33";
 
 	private ReliquaryNetworking() {
 	}

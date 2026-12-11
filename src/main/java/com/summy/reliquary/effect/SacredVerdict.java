@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.config.ReliquaryConfig;
@@ -302,6 +303,7 @@ public final class SacredVerdict {
 		Direction hitFace = hit instanceof BlockHitResult block ? block.getDirection() : null;
 		var cast = new PendingCast(player, level, center, radius, damage, castType, now, castTrace, hitFace);
 		CASTS.put(player.getUUID(), cast);
+		ReliquarySounds.play(level, center, ReliquarySounds.VERDICT_CHARGE.get(), 1.0F);
 		broadcastCast(cast, Phase.WINDUP);
 		return true;
 	}
@@ -352,6 +354,7 @@ public final class SacredVerdict {
 			}
 			return null;
 		});
+		ReliquarySounds.play(level, cast.center(), ReliquarySounds.VERDICT_BURST.get(), 1.3F);
 		broadcastCast(cast, Phase.BURST);
 	}
 

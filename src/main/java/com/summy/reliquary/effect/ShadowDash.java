@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.net.WeaponBurstMessage;
@@ -231,6 +232,7 @@ public final class ShadowDash {
 			// 不可重复施加：同一个目标只记一次
 			if (state.marked.add(target.getUUID())) {
 				state.order.add(target.getUUID());
+				ReliquarySounds.play(level, targetChest(target), ReliquarySounds.DAGGER_MARK.get(), 0.8F);
 				if (hellfireOnMark) {
 					AbyssLord.applyStack(target, player);
 					state.hellfireAdded.add(target.getUUID());
@@ -290,8 +292,7 @@ public final class ShadowDash {
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK,
 				target.getX(), target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
 				1, 0.0D, 0.0D, 0.0D, 0.0D);
-		level.playSound(null, target.getX(), target.getY(), target.getZ(),
-				SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.8F, 1.2F);
+		ReliquarySounds.play(level, targetChest(target), ReliquarySounds.DAGGER_SLASH.get(), 0.9F);
 	}
 
 	/** 强力斩击：半径内所有敌人吃一次"理论总和"，但不再走增伤乘区 */
@@ -317,10 +318,7 @@ public final class ShadowDash {
 				}
 			}
 		}
-		level.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, 0.8F);
-		level.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 1.0F, 0.7F);
+		ReliquarySounds.play(level, player.position(), ReliquarySounds.DAGGER_FINISH.get(), 1.0F);
 		// 1.8.4：斩击轨迹收口 —— 从上一节点连到玩家（强力斩击释放点）
 		// 未标记任何目标时游标仍停在起点，于是自然退化为「起点 → 玩家」的一段直线
 		connectLine(level, state, new Vec3(player.getX(), player.getY() + 1.0D, player.getZ()));
