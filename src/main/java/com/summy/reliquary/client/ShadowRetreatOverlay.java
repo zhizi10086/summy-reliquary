@@ -6,6 +6,7 @@ import com.summy.reliquary.effect.DemonShadow;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.DeltaTracker;
@@ -53,6 +54,7 @@ final class ShadowRetreatOverlay implements LayeredDraw.Layer {
 		int marginY = Math.max(RINGS, height / 5);
 		// 四角只画一层，边缘缓慢衰减，画面中央保持原色。
 		var palette = ReliquaryClientConfig.palette(Effect.RETREAT_MIST);
+		var background = RenderType.guiOverlay();
 		float protection = EffectPalette.nearProtection(ReliquaryClientConfig.nearLightMode(), 0);
 		for (int ring = 0; ring < RINGS; ring++) {
 			int x0 = marginX * ring / RINGS;
@@ -64,10 +66,11 @@ final class ShadowRetreatOverlay implements LayeredDraw.Layer {
 			int alpha = Math.round(peak * fade * fade);
 			if (palette.enabled()) rgb = EffectPalette.limitLight(rgb, alpha / 255F, protection * palette.strength());
 			int color = (alpha << 24) | rgb;
-			graphics.fill(x0, y0, width - x0, y1, color);
-			graphics.fill(x0, height - y1, width - x0, height - y0, color);
-			graphics.fill(x0, y1, x1, height - y1, color);
-			graphics.fill(width - x1, y1, width - x0, height - y1, color);
+			// 边缘染色只写颜色，避免底层色块挡住后续 HUD 字体。
+			graphics.fill(background, x0, y0, width - x0, y1, color);
+			graphics.fill(background, x0, height - y1, width - x0, height - y0, color);
+			graphics.fill(background, x0, y1, x1, height - y1, color);
+			graphics.fill(background, width - x1, y1, width - x0, height - y1, color);
 		}
 	}
 }

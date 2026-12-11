@@ -157,12 +157,9 @@ public final class SummyReliquaryClient {
 		 */
 		@SubscribeEvent
 		public static void onRegisterGuiLayers(net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) {
-			event.registerBelow(net.neoforged.neoforge.client.gui.VanillaGuiLayers.HOTBAR,
-					SummyReliquary.id("shadow_retreat"), new ShadowRetreatOverlay());
-			// 死形态边缘红光：高于暗角，但必须低于快捷栏、准星与 Boss 条等 HUD。
-			// 直接注册在 HOTBAR 下方，避免红边覆盖死形态 Boss 条标题。
-			event.registerBelow(net.neoforged.neoforge.client.gui.VanillaGuiLayers.HOTBAR,
-					SummyReliquary.id("life_death_screen_red"), new LifeDeathScreenOverlay());
+			// 两层边缘染色先于原版 HUD 绘制，保证 Boss 标题、血条和快捷栏清晰。
+			event.registerBelowAll(SummyReliquary.id("life_death_screen_red"), new LifeDeathScreenOverlay());
+			event.registerBelowAll(SummyReliquary.id("shadow_retreat"), new ShadowRetreatOverlay());
 			event.registerAbove(net.neoforged.neoforge.client.gui.VanillaGuiLayers.SELECTED_ITEM_NAME,
 					SummyReliquary.id("demon_black_hearts"), new DemonBlackHeartOverlay());
 			// 魂心：把属于我们的那几颗黄心重新画成蓝心（不隐藏原版黄心）
