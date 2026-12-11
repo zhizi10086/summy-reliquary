@@ -73,7 +73,7 @@ public class RitualDaggerItem extends SwordItem {
 	 * 1.7.6：风味一行常驻；Shift 展开「遁入暗影」的说明。
 	 *
 	 * <p>配色沿用既有规范：风味行恶魔深红，Shift 的标题与叙述行统一灰色；
-	 * 暗仪刺刀比献祭匕首多一行括注（无敌更久、斩击更痛）。
+	 * 暗仪刺刀另说明多段斩击、终斩和收招后的临时攻击力。
 	 */
 	@Override
 	public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip,
@@ -100,6 +100,7 @@ public class RitualDaggerItem extends SwordItem {
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies
 								.shadowDashHeavyRadius(self)));
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.5");
+				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.6");
 			} else {
 				// 献祭匕首（1.8.2 起走「献祭」技能），三行都无联动数值
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.2");

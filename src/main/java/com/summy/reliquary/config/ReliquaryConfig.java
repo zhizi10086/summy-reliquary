@@ -1844,7 +1844,7 @@ public final class ReliquaryConfig {
 		SHADOW_CONTACT_RADIUS = builder.comment("贴近目标时的标记范围（格）")
 				.translation("config.summy_reliquary.option.shadow_dash.contact_radius")
 				.defineInRange("contact_radius", 2.0D, 0.5D, 16.0D);
-		SHADOW_DARK_ARTS_MULTIPLIER = builder.comment("暗仪刺刀的基础斩击伤害倍率")
+		SHADOW_DARK_ARTS_MULTIPLIER = builder.comment("暗仪刺刀的终斩伤害倍率；在合格斩击的基础理论值求和后应用。保留旧键以读取已有配置。")
 				.translation("config.summy_reliquary.option.shadow_dash.dark_arts_slash_multiplier")
 				.defineInRange("dark_arts_slash_multiplier", 2.0D, 0.0D, 100.0D);
 		SHADOW_HEAVY_RADIUS = builder.comment("终斩半径（格）")
@@ -3238,7 +3238,7 @@ public final class ReliquaryConfig {
 		return intOr(SHADOW_DARK_ARTS_DURATION_TICKS, 40);
 	}
 
-	/** 遁入暗影：基础斩击倍率 */
+	/** 遁入暗影：终斩伤害倍率。 */
 	public static double shadowDashMultiplier() {
 		return doubleOr(SHADOW_DARK_ARTS_MULTIPLIER, 2.0D);
 	}

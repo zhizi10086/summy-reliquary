@@ -23,7 +23,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,22 +38,27 @@ import java.util.UUID;
  *     每 tick 扫描玩家 {@code contact_radius}（默认 2 格）内、与神性光环同口径的敌人，
  *     按**首次接触顺序**打标记（同一目标只标一次，用 {@link Set} 去重）；</li>
  *     <li>判定时长一到就进入 <b>RESOLVING</b>：**同时关闭加速**（加速时长＝判定时长），
- *     并一次性锁定每个标记目标的「基础斩击」理论值与它们的总和；</li>
+ *     并一次性锁定每个标记目标的「基础斩击」理论值；</li>
  *     <li>每 {@code resolve_interval_ticks}（默认 2 tick）按标记顺序结算一个目标；
  *     标记表排空后，对 {@code heavy_slash_radius}（默认 3 格）内**所有**敌人释放一次
- *     「强力斩击」，伤害＝锁定的理论总和（不因目标血量不足或实际减免而缩水）；</li>
+ *     「强力斩击」，按通过前置门禁的普通斩击理论值求和；</li>
  *     <li>强力斩击结束才**解除无敌**，并给触发时那把武器加原版冷却（默认 120 tick = 6 秒）。</li>
  * </ol>
  *
  * <p><b>伤害口径</b>：基础斩击＝（玩家 {@code ATTACK_DAMAGE} 属性值〔已含力量/虚弱等药水修饰符〕
- * ＋ 触发时锁定武器的附魔增伤）× 倍率，走 {@code playerAttack} 伤害源 —— 完整享受七罪 / 七德 /
- * 圣心 / 神性 / 契约 / 伯列恒 / 思想 / 王冠 等增伤，也照常吃护甲 / 保护 / 抗性。
- * 强力斩击的数值已经是一次「基础斩击」的汇总，**不再走一遍增伤乘区**（只吃护甲 / 保护 / 抗性）。
+ * ＋ 触发时锁定武器的附魔增伤）。终斩用独立系数，两类命中各自结算适用的增伤与减伤。
+ * 普通斩击造成实际承伤时积攒攻击力，整轮结束后转给主手刺刀的普通攻击。
  */
 public final class ShadowDash {
 	/** 技能期间的移速修饰符（避开七罪 21~24 / 七德 31~33 / 幽魂 41 / 王冠 51~56） */
 	private static final UUID SPEED_MODIFIER =
 			UUID.fromString("6f5c1a2e-0000-4a0b-9d1e-000000000061");
+	private static final UUID ATTACK_MODIFIER =
+			UUID.fromString("6f5c1a2e-0000-4a0b-9d1e-000000000062");
+	private static final int STACKS_PER_HIT = 4;
+	private static final int DECAY_INTERVAL = 18;
+	private static final int DECAY_DIVISOR = 12;
+	private static final double ATTACK_SCALE = 1.5D / (Math.sqrt(2.2D) - 1.0D);
 
 	/** 技能阶段 */
 	private enum Phase {
@@ -86,8 +90,9 @@ public final class ShadowDash {
 		private final Set<UUID> hellfireAdded = new HashSet<>();
 		/** 每个标记目标锁定的基础斩击理论值（进入结算时一次性算好） */
 		private final Map<UUID, Float> values = new LinkedHashMap<>();
-		/** 强力斩击的伤害＝上述理论值之和 */
-		private float heavyDamage;
+		/** 只累计确实进入结算的普通斩击理论值。 */
+		private float qualifiedBaseDamage;
+		private long earnedStacks;
 		private LivingEntity lastQualifiedSlash;
 		private boolean robeBreakPending;
 
@@ -99,9 +104,19 @@ public final class ShadowDash {
 			this.dimension = dimension;
 			this.cursor = origin;
 		}
+
+		private float finisherDamage() {
+			return qualifiedBaseDamage * (float) ReliquaryConfig.shadowDashMultiplier();
+		}
+	}
+
+	private static final class AttackStacks {
+		private long count;
+		private int untilDecay;
 	}
 
 	private static final Map<UUID, State> ACTIVE = new HashMap<>();
+	private static final Map<UUID, AttackStacks> ATTACK_STACKS = new HashMap<>();
 
 	private ShadowDash() {
 	}
@@ -152,7 +167,7 @@ public final class ShadowDash {
 		return entity != null && ACTIVE.containsKey(entity.getUUID());
 	}
 
-	/** 强力斩击期间：让伤害跳过所有增伤乘区 */
+	/** 保留给 SE 识别终斩，SR 的出伤由终斩本身结算。 */
 	public static boolean suppressOutgoingBonus() {
 		return ShadowStrikes.finisher();
 	}
@@ -161,21 +176,24 @@ public final class ShadowDash {
 
 	/** 服务端每 tick：推进所有技能 */
 	public static void tickServer(MinecraftServer server) {
+		tickAttackStacks(server);
 		if (ACTIVE.isEmpty()) {
 			return;
 		}
-		Iterator<Map.Entry<UUID, State>> iterator = ACTIVE.entrySet().iterator();
-		while (iterator.hasNext()) {
-			Map.Entry<UUID, State> entry = iterator.next();
-			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-			if (player == null) {
-				iterator.remove();
+		// 伤害回调可能中断某名玩家的技能，按刻初玩家列表推进。
+		for (UUID playerId : List.copyOf(ACTIVE.keySet())) {
+			State state = ACTIVE.get(playerId);
+			if (state == null) {
 				continue;
 			}
-			State state = entry.getValue();
+			ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+			if (player == null) {
+				ACTIVE.remove(playerId);
+				continue;
+			}
 			// 技能途中死亡：直接收尾（照常写冷却，避免用死亡重置技能）
 			if (!player.isAlive() || !player.level().dimension().equals(state.dimension)) {
-				iterator.remove();
+				ACTIVE.remove(playerId);
 				finish(player, state);
 				continue;
 			}
@@ -196,7 +214,7 @@ public final class ShadowDash {
 				UUID targetId = state.order.remove(0);
 				LivingEntity target = findTarget(player, targetId);
 				if (target != null && target.isAlive()) {
-					strike(player, target, state.values.getOrDefault(targetId, state.heavyDamage));
+					strike(player, target, state.values.getOrDefault(targetId, 0.0F));
 					// 1.8.4：按斩击顺序把上一节点连到本目标（墨汁连线，纯表现）
 					connectLine(player.serverLevel(), state, targetChest(target));
 				}
@@ -212,9 +230,65 @@ public final class ShadowDash {
 			} else {
 				DemonPact.triggerShatterDamage(player);
 			}
-			iterator.remove();
-			finish(player, state);
+			if (ACTIVE.remove(playerId, state)) {
+				finish(player, state);
+				finishAttackStacks(player, state.earnedStacks);
+			}
 		}
+	}
+
+	private static void tickAttackStacks(MinecraftServer server) {
+		var iterator = ATTACK_STACKS.entrySet().iterator();
+		while (iterator.hasNext()) {
+			var entry = iterator.next();
+			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+			if (player == null) {
+				iterator.remove();
+				continue;
+			}
+			if (!player.isAlive()) {
+				iterator.remove();
+				applyAttackBonus(player, 0.0D);
+				continue;
+			}
+			AttackStacks stacks = entry.getValue();
+			// 入隐、逐斩与终斩共用 ACTIVE。在收招的这一刻也不扣层。
+			if (!isActive(player) && !HardcoreRevivalCompat.isKnockedOut(player) && --stacks.untilDecay <= 0) {
+				stacks.count = Math.max(0L, stacks.count - 1L - stacks.count / DECAY_DIVISOR);
+				stacks.untilDecay = DECAY_INTERVAL;
+			}
+			refreshAttackBonus(player);
+			if (stacks.count == 0L) {
+				iterator.remove();
+			}
+		}
+	}
+
+	private static void finishAttackStacks(ServerPlayer player, long earnedStacks) {
+		if (earnedStacks > 0L) {
+			ATTACK_STACKS.computeIfAbsent(player.getUUID(), ignored -> new AttackStacks()).count += earnedStacks;
+		}
+		AttackStacks stacks = ATTACK_STACKS.get(player.getUUID());
+		if (stacks != null) {
+			stacks.untilDecay = DECAY_INTERVAL;
+			refreshAttackBonus(player);
+		}
+	}
+
+	/** 在普通攻击读取属性前同步主手，覆盖换栏后同刻攻击。 */
+	public static void refreshAttackBonus(ServerPlayer player) {
+		AttackStacks stacks = ATTACK_STACKS.get(player.getUUID());
+		if (stacks == null) {
+			return;
+		}
+		boolean holdingDagger = player.getMainHandItem().is(SummyReliquary.DARK_ARTS.get())
+				&& WeaponGates.mainHandAttackAllowed(player);
+		applyAttackBonus(player, holdingDagger ? ATTACK_SCALE * (Math.sqrt(1.0D + 0.3D * stacks.count) - 1.0D) : 0.0D);
+	}
+
+	private static void applyAttackBonus(ServerPlayer player, double amount) {
+		AttributeManager.applyModifier(player, Attributes.ATTACK_DAMAGE, ATTACK_MODIFIER,
+				"shadow_dash_attack", amount, AttributeModifier.Operation.ADDITION);
 	}
 
 	/** 判定期：把接触到的敌人按顺序打标记 */
@@ -244,34 +318,33 @@ public final class ShadowDash {
 		}
 	}
 
-	/** 判定期结束：关闭加速、锁定每个标记目标的基础斩击理论值与总和 */
+	/** 判定期结束：关闭加速、锁定每个标记目标的基础斩击理论值。 */
 	private static void beginResolving(ServerPlayer player, State state) {
 		state.phase = Phase.RESOLVING;
 		state.resolveDelay = 0;
 		// 加速时长与技能判定时长相同 —— 开始结算就关闭加速
 		AttributeManager.applyModifier(player, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER,
 				"shadow_dash_movement", 0.0D, AttributeModifier.Operation.MULTIPLY_TOTAL);
-		float total = 0.0F;
+		// 读取排除临时刺刀增益后的原版攻击属性，保留其余属性修饰符的结算顺序。
+		applyAttackBonus(player, 0.0D);
+		double attackDamage = player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+		refreshAttackBonus(player);
 		for (UUID id : state.order) {
-			float value = slashValue(player, state, findTarget(player, id));
-			state.values.put(id, value);
-			total += value;
+			state.values.put(id, slashValue(player, state, findTarget(player, id), attackDamage));
 		}
-		state.heavyDamage = total;
 	}
 
 	/**
-	 * 一次「基础斩击」的理论值＝（玩家攻击力属性 ＋ 触发时武器对该目标类型的附魔增伤）× 倍率。
+	 * 一次「基础斩击」的理论值＝玩家攻击力属性 ＋ 触发时武器对该目标类型的附魔增伤。
 	 *
 	 * <p>1.20.1 的力量 / 虚弱是属性修饰符，已经包含在 {@code ATTACK_DAMAGE} 里；饰品 / 契约等增伤
 	 * 由 {@code LivingHurtEvent} 在真正结算时叠加 —— 所以这里算出的就是"该打多少"的理论值。
 	 */
-	private static float slashValue(ServerPlayer player, State state, LivingEntity target) {
-		double base = player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+	private static float slashValue(ServerPlayer player, State state, LivingEntity target, double base) {
 		if (target != null && state.weapon != null) {
 			base += EnchantmentHelper.getDamageBonus(state.weapon, target.getMobType());
 		}
-		return (float) Math.max(0.0D, base * ReliquaryConfig.shadowDashMultiplier());
+		return (float) Math.max(0.0D, base);
 	}
 
 	/** 对单个标记目标结算一次基础斩击（完整近战伤害：吃增伤，也吃护甲 / 保护 / 抗性） */
@@ -294,9 +367,10 @@ public final class ShadowDash {
 		ReliquarySounds.play(level, targetChest(target), ReliquarySounds.DAGGER_SLASH.get(), 0.9F);
 	}
 
-	/** 强力斩击：半径内所有敌人吃一次"理论总和"，但不再走增伤乘区 */
+	/** 强力斩击：半径内每个目标以合格普通斩击的理论总和为伤害基数。 */
 	private static void heavySlash(ServerPlayer player, State state) {
 		ServerLevel level = player.serverLevel();
+		float damage = state.finisherDamage();
 		// 1.7.10：佩戴亚巴顿时强力斩击半径 +2（配置项）
 		double radius = Synergies.shadowDashHeavyRadius(player);
 		WeaponBurstMessage.broadcast(player, WeaponBurstMessage.Kind.SHADOW_FINISHER,
@@ -306,12 +380,12 @@ public final class ShadowDash {
 			if (target.distanceTo(player) > radius) {
 				continue;
 			}
-			if (state.heavyDamage > 0.0F) {
+			if (damage > 0.0F) {
 				var source = player.damageSources().playerAttack(player);
 				var previous = ShadowStrikes.beginSlash(target, source, true);
 				try {
 					// 保留 SE 所用的原版 hurt 注入点。
-					target.hurt(source, state.heavyDamage);
+					target.hurt(source, damage);
 				} finally {
 					ShadowStrikes.endSlash(previous);
 				}
@@ -417,6 +491,9 @@ public final class ShadowDash {
 			return;
 		}
 		State state = ACTIVE.remove(player.getUUID());
+		if (ATTACK_STACKS.remove(player.getUUID()) != null) {
+			applyAttackBonus(player, 0.0D);
+		}
 		if (state != null) {
 			AttributeManager.applyModifier(player, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER,
 					"shadow_dash_movement", 0.0D, AttributeModifier.Operation.MULTIPLY_TOTAL);
@@ -426,6 +503,7 @@ public final class ShadowDash {
 	/** 服务器停止：清空全部状态 */
 	public static void clear() {
 		ACTIVE.clear();
+		ATTACK_STACKS.clear();
 	}
 
 	// ==================== 自检接口 ====================
@@ -435,11 +513,19 @@ public final class ShadowDash {
 		return player != null && ACTIVE.containsKey(player.getUUID());
 	}
 
-	/** 是否已经进入结算期 */
+	/** 普通斩击过前置门禁后入账，受伤无敌帧由原版稍后判断。 */
 	static void recordQualifiedSlash(ServerPlayer player, LivingEntity target) {
 		State state = ACTIVE.get(player.getUUID());
 		if (state != null) {
 			state.lastQualifiedSlash = target;
+			state.qualifiedBaseDamage += state.values.getOrDefault(target.getUUID(), 0.0F);
+		}
+	}
+
+	static void recordDamagingSlash(ServerPlayer player) {
+		State state = ACTIVE.get(player.getUUID());
+		if (state != null) {
+			state.earnedStacks += STACKS_PER_HIT;
 		}
 	}
 
@@ -464,10 +550,10 @@ public final class ShadowDash {
 		return state == null ? 0 : state.marked.size();
 	}
 
-	/** 锁定的强力斩击伤害（0 = 还没进入结算） */
+	/** 当前已入账的终斩基础伤害。 */
 	public static float heavyDamage(ServerPlayer player) {
 		State state = player == null ? null : ACTIVE.get(player.getUUID());
-		return state == null ? 0.0F : state.heavyDamage;
+		return state == null ? 0.0F : state.finisherDamage();
 	}
 
 	/** 自检用：当前的移速加成百分比（读属性修饰符） */
