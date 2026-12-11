@@ -2,6 +2,7 @@ package com.summy.reliquary.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
@@ -43,14 +44,16 @@ public final class LifeDeathScreenOverlay implements IGuiOverlay {
 		int edge = Math.max(18, Math.min(64, Math.min(width, height) / 10));
 		// 顶部横向完全不描；左右侧边从屏幕顶端开始，保证侧边连续到四角。
 		int sideTop = 0;
-		graphics.fillGradient(0, height - edge, width, height, argb(0), argb(alpha));
+		// 只写颜色，屏幕提示不参与后续 HUD 的深度测试。
+		var background = RenderType.guiOverlay();
+		graphics.fillGradient(background, 0, height - edge, width, height, argb(0), argb(alpha), 0);
 		for (int band = 0; band < SIDE_BANDS; band++) {
 			int x0 = band * edge / SIDE_BANDS;
 			int x1 = (band + 1) * edge / SIDE_BANDS;
 			int bandAlpha = Math.round(alpha * (SIDE_BANDS - band) / (float) SIDE_BANDS);
 			if (x1 > x0 && bandAlpha > 0) {
-				graphics.fill(0, sideTop, x1, height, argb(bandAlpha));
-				graphics.fill(width - x1, sideTop, width - x0, height, argb(bandAlpha));
+				graphics.fill(background, 0, sideTop, x1, height, argb(bandAlpha));
+				graphics.fill(background, width - x1, sideTop, width - x0, height, argb(bandAlpha));
 			}
 		}
 	}
