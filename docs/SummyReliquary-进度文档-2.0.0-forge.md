@@ -528,7 +528,7 @@ NBT `soul_heart_points`，客户端点数**由状态包同步**给魂心 HUD（�
 
 ## 7. 配置清单（`config/summy_reliquary-common.toml`，改完热加载）
 
-**2.0.3 配置结构**　注册物品 **59**、进度 **25**、配方 **41**、配置段 **71**。配置共有 71 个配置段 / 355 个键，六个一级目录见 [README 配置](../README.md#配置)。旧路径与新路径的对应关系见 [迁移表](../src/main/resources/META-INF/summy_reliquary-config-paths-2.0.3.tsv)。下方配置清单保留 2.0.2 的路径和默认值，作为历史记录。
+**2.0.3 配置结构**　注册物品 **59**、进度 **25**、配方 **41**、配置段 **71**。COMMON 配置共有 71 个配置段 / 359 个键，六个一级目录见 [README 配置](../README.md#配置)。旧路径与新路径的对应关系见 [迁移表](../src/main/resources/META-INF/summy_reliquary-config-paths-2.0.3.tsv)。下方配置清单保留 2.0.2 的路径和默认值，作为历史记录。
 
 - **文档收尾必跑**：`powershell -ExecutionPolicy Bypass -File scripts/doc-consistency.ps1` —— 只读校验 README 与两份桌面台账里的**版本号与关键数字**是否一致，并与源码/资源实测比对（物品数、配方数、配置段数、协议常量、自检行数）；不一致会以退出码 1 报出差异。
 

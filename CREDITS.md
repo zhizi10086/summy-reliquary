@@ -59,6 +59,11 @@ Thank you to every player for your support and feedback.
 - **栏位 / HUD / 效果图标**（`textures/slot/*.png`、`textures/gui/soul_heart/*.png`、
   `textures/gui/demon_black_heart/*.png`、`textures/mob_effect/*.png`）：作者自绘。
 
+## 音效
+
+- 双束射线、暗仪刺刀、神圣裁决、厄咒之印及其他技能音效使用从《以撒的结合》取用或改编的声音、参考录像的采样，以及本项目的音效编辑和混音。游戏与录像原有素材的权利归各自权利方。
+- Skill audio includes sounds taken or adapted from *The Binding of Isaac*, samples from reference recordings, and editing and mixing by the Summy Reliquary project. Rights to the original game and recording material remain with their respective rights holders.
+
 ## 代码参考
 
 - **箭矢追踪（圣心）**的制导思路参考了**合作者 mofeng945** 的 [TinkersNewlife](https://github.com/mofeng945/TinkersNewlife)
