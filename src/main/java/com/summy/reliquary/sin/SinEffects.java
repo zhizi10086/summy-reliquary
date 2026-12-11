@@ -212,7 +212,7 @@ public final class SinEffects {
 	 */
 	public static float modifyOutgoingDamage(ServerPlayer attacker, LivingEntity victim,
 			net.minecraft.world.damagesource.DamageSource source, float amount) {
-		return modifyOutgoingDamage(attacker, victim, source, amount, false);
+		return modifyOutgoingDamage(attacker, victim, source, amount, false, true);
 	}
 
 	/**
@@ -221,11 +221,17 @@ public final class SinEffects {
 	 * <p>只保留嫉妒与暴怒随机增伤；近战专属、暴怒自伤、色欲脱甲和贪婪惩罚全部跳过。
 	 */
 	public static float modifyOutgoingAllDamage(ServerPlayer attacker, LivingEntity victim, float amount) {
-		return modifyOutgoingDamage(attacker, victim, null, amount, true);
+		return modifyOutgoingDamage(attacker, victim, null, amount, true, false);
+	}
+
+	/** 普斩被原版无敌帧拦住时，只补算金额，跳过命中副作用。 */
+	public static float previewOutgoingDamage(ServerPlayer attacker, LivingEntity victim,
+			net.minecraft.world.damagesource.DamageSource source, float amount) {
+		return modifyOutgoingDamage(attacker, victim, source, amount, false, false);
 	}
 
 	private static float modifyOutgoingDamage(ServerPlayer attacker, LivingEntity victim,
-			net.minecraft.world.damagesource.DamageSource source, float amount, boolean allDamageOnly) {
+			net.minecraft.world.damagesource.DamageSource source, float amount, boolean allDamageOnly, boolean applyHitEffects) {
 		if (applyingSelfHit || !anyWearer(attacker)) {
 			return amount;
 		}
@@ -264,7 +270,7 @@ public final class SinEffects {
 					: ReliquaryConfig.wrathRandomMax();
 			double roll = min + attacker.getRandom().nextDouble() * Math.max(0.0D, max - min);
 			result *= (float) roll;
-			if (!allDamageOnly && active(attacker, Sin.WRATH)
+			if (applyHitEffects && active(attacker, Sin.WRATH)
 					&& attacker.getRandom().nextDouble() * 100.0D < ReliquaryConfig.wrathSelfHitPercent()) {
 				selfHit(attacker, (float) (result * ReliquaryConfig.wrathSelfHitMultiplier()));
 			}
@@ -277,7 +283,7 @@ public final class SinEffects {
 		}
 
 		// ⑤ 色欲：攻击有几率脱下目标随机一件护甲（与伤害乘区无关）
-		if (!allDamageOnly && awakened(attacker, Sin.LUST)
+		if (applyHitEffects && awakened(attacker, Sin.LUST)
 				&& attacker.getRandom().nextDouble() * 100.0D < ReliquaryConfig.lustStripArmorPercent()
 				&& stripArmor(victim)) {
 			lustStripArmorCount++;

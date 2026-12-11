@@ -7,6 +7,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.fml.ModList;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -121,6 +122,12 @@ public final class EnchantmentReforgedCompat {
 			return 1.0F;
 		}
 		return deathsBlessingOutgoing(attacker);
+	}
+
+	/** 记账用的原版玩家主斩击出伤倍率，实际伤害仍由 SE 自己处理。 */
+	public static float shadowSlashDeathsBlessing(LivingEntity attacker, DamageSource source) {
+		return ModList.get().isLoaded("summy_enchantment") && source.getDirectEntity() == attacker
+				&& !isDeathsBlessingExcluded(source) ? deathsBlessingOutgoing(attacker) : 1.0F;
 	}
 
 	/** 定值真伤进入 SE 死神祝福的唯一闸门。 */

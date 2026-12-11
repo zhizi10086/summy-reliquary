@@ -23,7 +23,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,11 +87,8 @@ public final class ShadowDash {
 		private final Set<UUID> marked = new HashSet<>();
 		/** 1.7.10：本次技能里"狱火是标记时自己加的"目标（斩击结算后只退自己那 1 级） */
 		private final Set<UUID> hellfireAdded = new HashSet<>();
-		/** 每个标记目标锁定的基础斩击理论值（进入结算时一次性算好） */
-		private final Map<UUID, Float> values = new LinkedHashMap<>();
-		/** 只累计确实进入结算的普通斩击理论值。 */
-		private float qualifiedBaseDamage;
-		private long earnedStacks;
+		/** 只累计本次主普斩的攻击侧结算值。 */
+		private float ordinaryDamageTotal;
 		private LivingEntity lastQualifiedSlash;
 		private boolean robeBreakPending;
 
@@ -103,10 +99,6 @@ public final class ShadowDash {
 			this.origin = origin;
 			this.dimension = dimension;
 			this.cursor = origin;
-		}
-
-		private float finisherDamage() {
-			return qualifiedBaseDamage * (float) ReliquaryConfig.shadowDashMultiplier();
 		}
 	}
 
@@ -167,7 +159,7 @@ public final class ShadowDash {
 		return entity != null && ACTIVE.containsKey(entity.getUUID());
 	}
 
-	/** 保留给 SE 识别终斩，SR 的出伤由终斩本身结算。 */
+	/** 保留给 SE 与联测识别终斩。 */
 	public static boolean suppressOutgoingBonus() {
 		return ShadowStrikes.finisher();
 	}
@@ -214,7 +206,7 @@ public final class ShadowDash {
 				UUID targetId = state.order.remove(0);
 				LivingEntity target = findTarget(player, targetId);
 				if (target != null && target.isAlive()) {
-					strike(player, target, state.values.getOrDefault(targetId, 0.0F));
+					strike(player, target, slashValue(player, state, target, (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE)));
 					// 1.8.4：按斩击顺序把上一节点连到本目标（墨汁连线，纯表现）
 					connectLine(player.serverLevel(), state, targetChest(target));
 				}
@@ -232,7 +224,7 @@ public final class ShadowDash {
 			}
 			if (ACTIVE.remove(playerId, state)) {
 				finish(player, state);
-				finishAttackStacks(player, state.earnedStacks);
+				finishAttackStacks(player);
 			}
 		}
 	}
@@ -264,10 +256,7 @@ public final class ShadowDash {
 		}
 	}
 
-	private static void finishAttackStacks(ServerPlayer player, long earnedStacks) {
-		if (earnedStacks > 0L) {
-			ATTACK_STACKS.computeIfAbsent(player.getUUID(), ignored -> new AttackStacks()).count += earnedStacks;
-		}
+	private static void finishAttackStacks(ServerPlayer player) {
 		AttackStacks stacks = ATTACK_STACKS.get(player.getUUID());
 		if (stacks != null) {
 			stacks.untilDecay = DECAY_INTERVAL;
@@ -318,20 +307,13 @@ public final class ShadowDash {
 		}
 	}
 
-	/** 判定期结束：关闭加速、锁定每个标记目标的基础斩击理论值。 */
+	/** 判定期结束：关闭加速，逐斩时读取当时的攻击力。 */
 	private static void beginResolving(ServerPlayer player, State state) {
 		state.phase = Phase.RESOLVING;
 		state.resolveDelay = 0;
 		// 加速时长与技能判定时长相同 —— 开始结算就关闭加速
 		AttributeManager.applyModifier(player, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER,
 				"shadow_dash_movement", 0.0D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-		// 读取排除临时刺刀增益后的原版攻击属性，保留其余属性修饰符的结算顺序。
-		applyAttackBonus(player, 0.0D);
-		float attackDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-		refreshAttackBonus(player);
-		for (UUID id : state.order) {
-			state.values.put(id, slashValue(player, state, findTarget(player, id), attackDamage));
-		}
 	}
 
 	/**
@@ -368,10 +350,10 @@ public final class ShadowDash {
 		ReliquarySounds.play(level, targetChest(target), ReliquarySounds.DAGGER_SLASH.get(), 0.9F);
 	}
 
-	/** 强力斩击：半径内每个目标以合格普通斩击的理论总和为伤害基数。 */
+	/** 强力斩击：半径内每个目标接收同一份普斩出伤总和。 */
 	private static void heavySlash(ServerPlayer player, State state) {
 		ServerLevel level = player.serverLevel();
-		float damage = state.finisherDamage();
+		float damage = state.ordinaryDamageTotal;
 		// 1.7.10：佩戴亚巴顿时强力斩击半径 +2（配置项）
 		double radius = Synergies.shadowDashHeavyRadius(player);
 		WeaponBurstMessage.broadcast(player, WeaponBurstMessage.Kind.SHADOW_FINISHER,
@@ -514,19 +496,25 @@ public final class ShadowDash {
 		return player != null && ACTIVE.containsKey(player.getUUID());
 	}
 
-	/** 普通斩击过前置门禁后入账，受伤无敌帧由原版稍后判断。 */
+	/** 记录过前置门禁的普斩目标，供法袍撤离圈定位。 */
 	static void recordQualifiedSlash(ServerPlayer player, LivingEntity target) {
 		State state = ACTIVE.get(player.getUUID());
 		if (state != null) {
 			state.lastQualifiedSlash = target;
-			state.qualifiedBaseDamage += state.values.getOrDefault(target.getUUID(), 0.0F);
 		}
 	}
 
-	static void recordDamagingSlash(ServerPlayer player) {
+	static void recordOrdinaryDamage(ServerPlayer player, float amount, boolean dealtDamage) {
 		State state = ACTIVE.get(player.getUUID());
-		if (state != null) {
-			state.earnedStacks += STACKS_PER_HIT;
+		if (state == null) {
+			return;
+		}
+		if (Float.isFinite(amount) && amount > 0.0F) {
+			state.ordinaryDamageTotal += amount;
+		}
+		if (dealtDamage) {
+			ATTACK_STACKS.computeIfAbsent(player.getUUID(), ignored -> new AttackStacks()).count += STACKS_PER_HIT;
+			refreshAttackBonus(player);
 		}
 	}
 
@@ -551,10 +539,10 @@ public final class ShadowDash {
 		return state == null ? 0 : state.marked.size();
 	}
 
-	/** 当前已入账的终斩基础伤害。 */
+	/** 当前已入账的普斩出伤总和。 */
 	public static float heavyDamage(ServerPlayer player) {
 		State state = player == null ? null : ACTIVE.get(player.getUUID());
-		return state == null ? 0.0F : state.finisherDamage();
+		return state == null ? 0.0F : state.ordinaryDamageTotal;
 	}
 
 	/** 自检用：当前的移速加成百分比（读属性修饰符） */

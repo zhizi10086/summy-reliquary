@@ -6,6 +6,7 @@ import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -140,6 +141,11 @@ public final class SpiritAltarSet {
 	 * 本层不再处理它，并统一排除**本模组的全部伤害类型**与自伤。
 	 */
 	public static void onLivingHurt(LivingIncomingDamageEvent event) {
+		applyIncoming(event);
+		event.setAmount(modifyOutgoing(event.getEntity(), event.getSource(), event.getAmount()));
+	}
+
+	public static void applyIncoming(LivingIncomingDamageEvent event) {
 		LivingEntity victim = event.getEntity();
 		// 1.8.3：自伤（献祭匕首的自损）**完全不吃这一层** —— 既不参与加伤，也不被「肉体」套装减伤缩水，
 		// 保证"自损恒为配置值"（否则三件套齐 / 戴咒印时 4 点会先被 ×0.8 变成 3.2）
@@ -154,18 +160,17 @@ public final class SpiritAltarSet {
 				event.setAmount((float) (event.getAmount() * (1.0D - reduction)));
 			}
 		}
+	}
 
-		Entity attacker = event.getSource().getEntity();
-		if (!(attacker instanceof ServerPlayer player)) {
-			return;
+	public static float modifyOutgoing(LivingEntity victim, DamageSource source, float amount) {
+		if (!(source.getEntity() instanceof ServerPlayer player) || player == victim) {
+			return amount;
 		}
 		// 2.17：统一按精确名单判定。默认仍是纯 isDivine ∪ isExactDamage 全排除；
 		// 开关开启后 isExactDamage 放行，且同步覆盖与 isDivine 重叠的 5 项。
-		if (!com.summy.reliquary.effect.HolyLightEffect.shouldApplyPlayerDamageBonuses(event.getSource())) {
-			return;
+		if (!com.summy.reliquary.effect.HolyLightEffect.shouldApplyPlayerDamageBonuses(source)) {
+			return amount;
 		}
-
-		float amount = event.getAmount();
 
 		// 思想 + 套装：对发光目标额外伤害
 		// 1.8.3：改用 isCurrentlyGlowing() —— 服务端等价于「本模组打的标记 ∨ 原版发光效果」，
@@ -189,6 +194,6 @@ public final class SpiritAltarSet {
 			amount *= 1.0F + (float) (crownBonus / 100.0D);
 		}
 
-		event.setAmount(amount);
+		return amount;
 	}
 }

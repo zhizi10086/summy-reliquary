@@ -1000,6 +1000,7 @@ public final class ForgeDevCheck {
 		float firstTheory = 0.0F;
 		float firstFinisher = 0.0F;
 		for (boolean group : new boolean[]{false, true}) {
+			ShadowDash.forget(player);
 			var boss = EntityType.WITHER.create(level);
 			boss.setNoAi(true);
 			boss.moveTo(player.getX() + 1.2D, player.getY(), player.getZ(), 0, 0);
@@ -1009,6 +1010,7 @@ public final class ForgeDevCheck {
 			ShadowDash.tickServer(player.getServer());
 			Zombie add = group ? spawnTestZombie(player, 1.4D, 0.7D) : null;
 			if (add != null) {
+				add.getAttribute(Attributes.ARMOR).setBaseValue(0.0D);
 				add.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
 				add.setHealth(200.0F);
 			}
@@ -1018,6 +1020,7 @@ public final class ForgeDevCheck {
 			float bossHealth = boss.getHealth();
 			ShadowDash.tickServer(player.getServer());
 			float bossOrdinary = bossHealth - boss.getHealth();
+			float bossOutput = ShadowDash.heavyDamage(player);
 			if (add != null) {
 				for (int i = 0; i < ReliquaryConfig.shadowDashResolveIntervalTicks(); i++) {
 					ShadowDash.tickServer(player.getServer());
@@ -1036,8 +1039,9 @@ public final class ForgeDevCheck {
 			boolean anchor = shadow.summyReliquary$retreatTarget() == (group ? add.getId() : boss.getId());
 			boolean damage = bossOrdinary > 0.0F && bossFinisher > 0.0F;
 			if (group) {
-				damage &= Math.abs(theory - 2 * firstTheory) < 0.01F && bossFinisher > firstFinisher
-						&& addOrdinary > 0.0F && addFinisher > addOrdinary;
+				damage &= Math.abs(bossOutput - firstTheory) < 0.01F && bossFinisher > firstFinisher
+						&& addOrdinary > bossOutput && Math.abs(theory - bossOutput - addOrdinary) < 0.01F
+						&& Math.abs(addFinisher - theory) < 0.01F;
 			} else {
 				firstTheory = theory;
 				firstFinisher = bossFinisher;
@@ -16353,6 +16357,7 @@ public final class ForgeDevCheck {
 				&& translated("item.summy-reliquary.dark_arts.tagline.1")
 				&& translated("item.summy-reliquary.dark_arts.shift.4")
 				&& translated("item.summy-reliquary.dark_arts.shift.5")
+				&& translated("item.summy-reliquary.dark_arts.shift.7")
 				&& translated("message.summy-reliquary.dagger.recovery.1")
 				&& translated("message.summy-reliquary.dagger.recovery.2");
 

@@ -18,6 +18,7 @@ import com.summy.reliquary.effect.PlayerFlags;
 import com.summy.reliquary.effect.SinRedemption;
 import com.summy.reliquary.effect.SinFragments;
 import com.summy.reliquary.effect.SpiritAltarSet;
+import com.summy.reliquary.effect.ShadowStrikes;
 import com.summy.reliquary.effect.SoulShield;
 import com.summy.reliquary.effect.StarterKit;
 import com.summy.reliquary.maid.MaidModeManager;
@@ -28,6 +29,7 @@ import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
@@ -975,8 +977,12 @@ public final class ReliquaryEvents {
 		}
 		// 受伤无敌帧（1.6.3）：沿用原版逻辑，只把窗口长度改写成"有效窗口 + 10"
 		com.summy.reliquary.effect.CombatTuning.applyWindow(event);
-		// 终斩只汇总基础值，在自己的命中事件中结算灵台出伤与承伤。
-		SpiritAltarSet.onLivingHurt(event);
+		boolean shadowFinisher = ShadowStrikes.finisher(event.getEntity(), event.getSource());
+		SpiritAltarSet.applyIncoming(event);
+		float beforeOutgoing = event.getAmount();
+		if (!shadowFinisher) {
+			event.setAmount(SpiritAltarSet.modifyOutgoing(event.getEntity(), event.getSource(), beforeOutgoing));
+		}
 
 		// 七罪：攻击者是本模组玩家时的增伤与暴怒自伤
 		boolean fixedDamageWithoutBonus = com.summy.reliquary.effect.HolyLightEffect
@@ -987,36 +993,20 @@ public final class ReliquaryEvents {
 		boolean regularDamageBonuses = !fixedDamageWithoutBonus
 				&& !com.summy.reliquary.effect.HolyLightEffect.isDivine(event.getSource())
 				&& !com.summy.reliquary.effect.HolyLightEffect.isExactDamage(event.getSource());
-		if (event.getSource().getEntity() instanceof ServerPlayer attacker
-				&& attacker != event.getEntity() && !event.isCanceled()
-				&& (regularDamageBonuses || exactDamageBonuses)) {
-			// 定值真伤只走无副作用的正面全伤害模式；普通伤害保持原有全部结算。
-			float sinDamage = exactDamageBonuses
-					? SinEffects.modifyOutgoingAllDamage(attacker, event.getEntity(), event.getAmount())
-					: SinEffects.modifyOutgoingDamage(
-							attacker, event.getEntity(), event.getSource(), event.getAmount());
-			float virtueDamage = exactDamageBonuses
-					? com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingAllDamage(
-							attacker, event.getEntity(), sinDamage)
-					: com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingDamage(
-							attacker, event.getEntity(), event.getSource(), sinDamage);
-			// 圣心 + 神性共用「全伤害最终倍率」乘区。
-			event.setAmount(virtueDamage
-					* finalDamageMultiplier(attacker, event.getSource(), regularDamageBonuses));
-			// SE 的排除标签会跳过死神祝福，由 SR 对这类定值真伤补一次。
-			if (exactDamageBonuses) {
-				event.setAmount(com.summy.reliquary.compat.EnchantmentReforgedCompat
-						.applyDeathsBlessingToFixedDamage(
-								event.getAmount(), attacker, event.getSource(), true));
+		if (!shadowFinisher && event.getSource().getEntity() instanceof ServerPlayer attacker
+				&& attacker != event.getEntity() && !event.isCanceled()) {
+			if (regularDamageBonuses) {
+				event.setAmount(modifyOrdinaryOutgoing(attacker, event.getEntity(), event.getSource(), event.getAmount(), true));
+			} else if (exactDamageBonuses) {
+				float sinDamage = SinEffects.modifyOutgoingAllDamage(attacker, event.getEntity(), event.getAmount());
+				float virtueDamage = com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingAllDamage(
+						attacker, event.getEntity(), sinDamage);
+				event.setAmount(com.summy.reliquary.compat.EnchantmentReforgedCompat.applyDeathsBlessingToFixedDamage(
+						virtueDamage * finalDamageMultiplier(attacker, event.getSource(), false), attacker, event.getSource(), true));
 			}
 		}
-		// 生死逆转：死形态倍率自成一乘区，放在所有既有出伤乘区之后单独相乘。
-		if (!event.isCanceled() && regularDamageBonuses
-				&& event.getSource().getEntity() instanceof ServerPlayer deathFormAttacker
-				&& deathFormAttacker != event.getEntity()) {
-			event.setAmount(event.getAmount()
-					* com.summy.reliquary.effect.LifeDeath.outgoingMultiplier(deathFormAttacker));
-		}
+		ShadowStrikes.recordOutgoing(event.getEntity(), event.getSource(), beforeOutgoing, event.getAmount());
+
 		// 恶魔契约：普通伤害按“SR 全部出伤倍率之后、目标承伤修正之前”的事件金额吸血。
 		if (!event.isCanceled() && regularDamageBonuses
 				&& event.getSource().getEntity() instanceof ServerPlayer pactAttacker
@@ -1217,6 +1207,23 @@ public final class ReliquaryEvents {
 			net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event) {
 		com.summy.reliquary.effect.HexSeal.confirmIncomingHurt(event);
 		com.summy.reliquary.effect.BloodDebtAltar.onPostMitigationDamage(event);
+	}
+
+	/** 普斩走原版无敌帧分支时，补记同样的出伤乘区，避免触发命中副作用。 */
+	public static float previewOrdinarySlash(ServerPlayer attacker, LivingEntity target, DamageSource source, float amount) {
+		return modifyOrdinaryOutgoing(attacker, target, source,
+				SpiritAltarSet.modifyOutgoing(target, source, amount), false);
+	}
+
+	private static float modifyOrdinaryOutgoing(ServerPlayer attacker, LivingEntity target, DamageSource source,
+			float amount, boolean applyHitEffects) {
+		float sinDamage = applyHitEffects ? SinEffects.modifyOutgoingDamage(attacker, target, source, amount)
+				: SinEffects.previewOutgoingDamage(attacker, target, source, amount);
+		float virtueDamage = applyHitEffects
+				? com.summy.reliquary.effect.VirtuesEffects.modifyOutgoingDamage(attacker, target, source, sinDamage)
+				: com.summy.reliquary.effect.VirtuesEffects.previewOutgoingDamage(attacker, target, source, sinDamage);
+		return virtueDamage * finalDamageMultiplier(attacker, source, true)
+				* com.summy.reliquary.effect.LifeDeath.outgoingMultiplier(attacker);
 	}
 
 	/** 挖掘速度：Forge 1.20.1 没有"挖掘速度"属性，用 BreakSpeed 事件实现 */

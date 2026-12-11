@@ -21,12 +21,12 @@ import java.util.List;
  * 仪式匕首（1.7.5）：献祭匕首与暗仪刺刀共用同一套实现。
  *
  * <p>只做两件事：物品名按**恶魔线**上色；右键触发 {@link ShadowDash}「遁入暗影」。
- * 两者只有参数不同（持续时间、斩击倍率），分别在构造时由 {@code darkArts} 区分。
+ * 武器类型由 {@code darkArts} 区分。
  */
 public class RitualDaggerItem extends SwordItem {
 	/** 物品名的语言键 */
 	private final String nameKey;
-	/** true = 暗仪刺刀（2 秒 / 2 倍），false = 献祭匕首（1 秒 / 1 倍） */
+	/** true = 暗仪刺刀，false = 献祭匕首 */
 	private final boolean darkArts;
 
 	public RitualDaggerItem(Tier tier, int attackDamageModifier, float attackSpeedModifier,
@@ -101,6 +101,7 @@ public class RitualDaggerItem extends SwordItem {
 						ReliquaryTooltips.number(com.summy.reliquary.effect.Synergies
 								.shadowDashHeavyRadius(self)));
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.5");
+				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.7");
 				ReliquaryTooltips.narrativeLine(tooltip, nameKey + ".shift.6");
 			} else {
 				// 献祭匕首（1.8.2 起走「献祭」技能），三行都无联动数值

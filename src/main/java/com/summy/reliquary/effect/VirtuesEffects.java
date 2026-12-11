@@ -91,16 +91,21 @@ public final class VirtuesEffects {
 	/** 攻击者是本模组玩家时的七德伤害修正 */
 	public static float modifyOutgoingDamage(ServerPlayer attacker, LivingEntity victim, DamageSource source,
 			float amount) {
-		return modifyOutgoingDamage(attacker, victim, source, amount, false);
+		return modifyOutgoingDamage(attacker, victim, source, amount, false, true);
 	}
 
 	/** 2.17：只计算七德的正面“全伤害”增伤，不累积近战专属的耐心层数 */
 	public static float modifyOutgoingAllDamage(ServerPlayer attacker, LivingEntity victim, float amount) {
-		return modifyOutgoingDamage(attacker, victim, null, amount, true);
+		return modifyOutgoingDamage(attacker, victim, null, amount, true, false);
+	}
+
+	/** 只计算本笔普斩可用的加成，跳过耐心叠层写入。 */
+	public static float previewOutgoingDamage(ServerPlayer attacker, LivingEntity victim, DamageSource source, float amount) {
+		return modifyOutgoingDamage(attacker, victim, source, amount, false, false);
 	}
 
 	private static float modifyOutgoingDamage(ServerPlayer attacker, LivingEntity victim, DamageSource source,
-			float amount, boolean allDamageOnly) {
+			float amount, boolean allDamageOnly, boolean applyHitEffects) {
 		if (!active(attacker)) {
 			return amount;
 		}
@@ -121,7 +126,9 @@ public final class VirtuesEffects {
 			Patience previous = PATIENCE.get(attacker.getUUID());
 			int stacks = (previous != null && previous.target().equals(victim.getUUID())
 					&& now - previous.lastTick() <= resetTicks) ? previous.stacks() + 1 : 1;
-			PATIENCE.put(attacker.getUUID(), new Patience(victim.getUUID(), stacks, now));
+			if (applyHitEffects) {
+				PATIENCE.put(attacker.getUUID(), new Patience(victim.getUUID(), stacks, now));
+			}
 			int perHit = Math.max(1, ReliquaryConfig.patienceBonusPercentPerHit());
 			int capped = Math.min(ReliquaryConfig.patienceCapPercent() / perHit, stacks);
 			result *= 1.0F + (capped * perHit) / 100.0F;
