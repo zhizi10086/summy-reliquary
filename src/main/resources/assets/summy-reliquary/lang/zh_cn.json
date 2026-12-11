@@ -8,7 +8,10 @@
 
   "item.summy-reliquary.freeloaders_rice": "白饭",
   "item.summy-reliquary.freeloaders_rice.tagline": "不知道为什么越吃越饱",
-  "item.summy-reliquary.freeloaders_rice.desc": "不会饿了，但也吃不下了",
+  "item.summy-reliquary.freeloaders_rice.desc": "饥饿保持全满，无法进食或饮用药水与牛奶。",
+  "item.summy-reliquary.freeloaders_rice.lock": "%s 秒后可摘下白饭",
+  "config.summy_reliquary.group.general.freeloaders_rice": "白饭",
+  "config.summy_reliquary.option.freeloaders_rice.regeneration_interval_ticks": "自然回血间隔（刻）",
 
   "item.summy-reliquary.sin_fragment_pride": "七宗罪碎片·傲慢",
   "item.summy-reliquary.sin_fragment_gluttony": "七宗罪碎片·暴食",

@@ -1,5 +1,6 @@
 package com.summy.reliquary.entity;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
@@ -14,8 +15,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -165,6 +165,16 @@ public class ThrownSpear extends AbstractArrow {
 	}
 
 	@Override
+	protected float getWaterInertia() {
+		return 0.99F; // 与原版三叉戟相同的水下阻力
+	}
+
+	@Override
+	protected SoundEvent getDefaultHitGroundSoundEvent() {
+		return ReliquarySounds.SPEAR_IMPACT.get();
+	}
+
+	@Override
 	protected void onHitEntity(EntityHitResult result) {
 		Entity target = result.getEntity();
 		Vec3 impact = entityImpact != null ? entityImpact : result.getLocation();
@@ -208,7 +218,9 @@ public class ThrownSpear extends AbstractArrow {
 		}
 		recordImpact(result.getLocation());
 		markLanded();
-		playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
+		if (level() instanceof ServerLevel serverLevel && !burstDone) {
+			ReliquarySounds.play(serverLevel, impact, ReliquarySounds.SPEAR_IMPACT.get(), 1.0F);
+		}
 		holyBurst(impact, primary, Kind.SPEAR_ENTITY, facing, lightCenter, lightHeight);
 	}
 
@@ -217,7 +229,6 @@ public class ThrownSpear extends AbstractArrow {
 		super.onHitBlock(result);
 		recordImpact(result.getLocation());
 		markLanded();
-		playSound(SoundEvents.TRIDENT_HIT_GROUND, 1.0F, 1.0F);
 		holyBurst(result.getLocation(), null, Kind.SPEAR_SURFACE,
 				Vec3.atLowerCornerOf(result.getDirection().getNormal()));
 	}
@@ -286,8 +297,6 @@ public class ThrownSpear extends AbstractArrow {
 		}
 		double radius = com.summy.reliquary.effect.Synergies.holyBurstRadius(caster);
 		WeaponBurstMessage.broadcast(caster, kind, center, radius, normal);
-		serverLevel.playSound(null, center.x, center.y, center.z, SoundEvents.GENERIC_EXPLODE,
-				SoundSource.PLAYERS, 1.0F, 1.2F);
 		// 1.7.10 联动：佩戴神性时 伤害 +2、半径 +1（取值统一走 Synergies）
 		float damage = (float) com.summy.reliquary.effect.Synergies.holyBurstDamage(caster);
 		if (damage <= 0.0F) {

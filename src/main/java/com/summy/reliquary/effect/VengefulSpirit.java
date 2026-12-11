@@ -17,7 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
  * <p>佩戴时**每秒**对半径内与神性光环同口径的敌人造成固定点数的**狱火伤害**。
  * 伤害类型 {@code summy-reliquary:hellfire} 写进原版 {@code bypasses_armor} 标签 =
  * 无视护甲、保护与抗性照常生效、清无敌帧；并列入"本模组特效伤害"名单，
- * 所以不吃七罪/七德/最终倍率，也不会触发契约的生命吸取。
+ * 定值真伤的增伤开关可放行正面全伤害乘区。此伤害不会触发契约吸血。
  */
 public final class VengefulSpirit {
 	public static final int RING_POINTS = 6;

@@ -16,8 +16,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -406,15 +404,6 @@ public final class RevelationBeam {
 		ACTIVE.add(beam);
 
 		readyMap(kind).put(player.getUUID(), now + cooldownTicks(player, kind));
-		if (kind == BeamKind.DEMON_FLAME) {
-			level.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 1.0F, 0.7F);
-			level.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.FLINTANDSTEEL_USE, SoundSource.PLAYERS, 0.8F, 0.6F);
-		} else {
-			level.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0F, 1.4F);
-		}
 		syncViewers(beam, now, true);
 		player.displayClientMessage(Component.translatable(kind.messageKey("fired")), true);
 		SummyReliquary.LOGGER.info("[Summy Reliquary] {} 发射{}：持续 {} 秒、每 {} tick 结算 {} 点",

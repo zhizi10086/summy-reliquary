@@ -8,7 +8,10 @@
 
   "item.summy-reliquary.freeloaders_rice": "Freeloader's Rice",
   "item.summy-reliquary.freeloaders_rice.tagline": "Somehow, the more you eat, the fuller you get",
-  "item.summy-reliquary.freeloaders_rice.desc": "You won't get hungry, but you can't eat either",
+  "item.summy-reliquary.freeloaders_rice.desc": "Keeps your hunger full. You cannot eat or drink potions or milk.",
+  "item.summy-reliquary.freeloaders_rice.lock": "Rice can be removed in %s s",
+  "config.summy_reliquary.group.general.freeloaders_rice": "Freeloader’s Rice",
+  "config.summy_reliquary.option.freeloaders_rice.regeneration_interval_ticks": "Natural Regeneration Interval (Ticks)",
 
   "item.summy-reliquary.sin_fragment_pride": "Sin Fragment: Pride",
   "item.summy-reliquary.sin_fragment_gluttony": "Sin Fragment: Gluttony",

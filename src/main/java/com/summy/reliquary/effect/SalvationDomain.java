@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.HolyLightMessage;
@@ -73,9 +74,15 @@ public final class SalvationDomain {
 				}
 				lock.progress++;
 				lock.duration = duration;
+				if (!lock.gathered && lock.progress >= Math.max(1, duration - 5) && lock.progress < duration) {
+					lock.gathered = true;
+					ReliquarySounds.play(level, HolyLightVisuals.feet(target).add(0, HolyLightVisuals.TOP_LIFT
+							+ target.getBoundingBox().getYsize(), 0), ReliquarySounds.SALVATION_GATHER.get(), 0.65F);
+				}
 				if (lock.progress >= duration) {
 					locks.remove(id);
 					COOLDOWN.put(id, now + Math.max(1, (int) Math.round(ReliquaryConfig.salvationCooldownSeconds() * 20.0D)));
+					ReliquarySounds.play(level, HolyLightVisuals.feet(target), ReliquarySounds.HOLY_STRIKE.get(), 1.0F);
 					HolyLightVisuals.broadcast(level, lock.message(Phase.SALVATION));
 					judge(caster, target);
 				} else {
@@ -142,6 +149,7 @@ public final class SalvationDomain {
 		private final Set<ServerPlayer> viewers = new HashSet<>();
 		private long id = HolyLightVisuals.nextId();
 		private int progress;
+		private boolean gathered;
 		private int duration;
 		private int lastSnapshot = -1;
 

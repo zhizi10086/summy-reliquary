@@ -504,6 +504,7 @@ public class SummyReliquary {
 		TABS.register(modBus);
 		EFFECTS.register(modBus);
 		PARTICLES.register(modBus);
+		ReliquarySounds.register(modBus);
 		ENTITY_TYPES.register(modBus);
 		LOOT_MODIFIER_CODECS.register(modBus);
 		com.summy.reliquary.recipe.ReliquaryRecipeSerializers.SERIALIZERS.register(modBus);

@@ -159,7 +159,23 @@ dependencies {
 }
 
 // 把 gradle.properties 里的版本号写进 mods.toml
+// 已验收的本地采样可覆盖原版回退映射。
+def localAudioDir = providers.gradleProperty('srLocalAudioDir')
 processResources {
+    if (localAudioDir.isPresent()) {
+        def localAudio = file(localAudioDir.get())
+        def localMapping = new File(localAudio, 'assets/summy-reliquary/sounds.json')
+        if (!localMapping.isFile()) {
+            throw new GradleException("本地音效目录缺少映射：${localMapping}")
+        }
+        from(localAudio)
+        eachFile { details ->
+            if (details.path == 'assets/summy-reliquary/sounds.json'
+                    && details.file.canonicalFile != localMapping.canonicalFile) {
+                details.exclude()
+            }
+        }
+    }
     filteringCharset = 'UTF-8'
     inputs.property 'version', project.mod_version
     inputs.property 'curios_version', project.curios_version

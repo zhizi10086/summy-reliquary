@@ -1,5 +1,6 @@
 package com.summy.reliquary.effect;
 
+import com.summy.reliquary.ReliquarySounds;
 import com.summy.reliquary.SummyReliquary;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.net.DivineBarrierMessage;
@@ -74,6 +75,7 @@ public final class DivineIntervention {
 				halfWidth, halfHeight, DivineBarrierShape.curvature(halfWidth, distance));
 		Barrier barrier = new Barrier(++nextBarrierId, level, player.getUUID(), shape, start,
 				start + ReliquaryConfig.divineInterventionBarrierTicks());
+		ReliquarySounds.play(level, center, ReliquarySounds.BARRIER_OPEN.get(), 1.0F);
 		BARRIERS.add(barrier);
 		updateViewers(barrier, start);
 		ensureProjectileIndex(player.serverLevel());

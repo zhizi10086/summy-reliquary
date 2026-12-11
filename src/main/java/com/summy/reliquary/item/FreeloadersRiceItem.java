@@ -1,6 +1,9 @@
 package com.summy.reliquary.item;
 
+import com.summy.reliquary.effect.RiceHungerLock;
 import com.summy.reliquary.slot.ReliquarySlots;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +31,19 @@ public class FreeloadersRiceItem extends Item implements ICurioItem {
 	}
 
 	@Override
+	public void onEquip(SlotContext slotContext, ItemStack previous, ItemStack stack) {
+		if (!slotContext.cosmetic() && slotContext.entity() instanceof ServerPlayer player && !previous.is(this)) {
+			RiceHungerLock.beginEquipLock(player);
+		}
+	}
+
+	@Override
+	public boolean canUnequip(SlotContext slotContext, ItemStack stack) {
+		return slotContext.cosmetic() || !(slotContext.entity() instanceof Player player)
+				|| RiceHungerLock.canUnequip(player);
+	}
+
+	@Override
 	public List<Component> getSlotsTooltip(List<Component> tooltips, ItemStack stack) {
 		return CurioItemSupport.keepLines(tooltips);
 	}
@@ -43,6 +59,12 @@ public class FreeloadersRiceItem extends Item implements ICurioItem {
 		ReliquaryTooltips.append(tooltip,
 				"item.summy-reliquary.freeloaders_rice.tagline",
 				"item.summy-reliquary.freeloaders_rice.desc");
+		if (ReliquaryTooltips.localPlayer() instanceof Player player && RiceHungerLock.wearsRice(player)) {
+			int remaining = RiceHungerLock.lockSeconds(player);
+			if (remaining > 0) {
+				tooltip.add(Component.translatable("item.summy-reliquary.freeloaders_rice.lock", remaining));
+			}
+		}
 	}
 
 	/** 2.15：饰品死亡不掉落 */

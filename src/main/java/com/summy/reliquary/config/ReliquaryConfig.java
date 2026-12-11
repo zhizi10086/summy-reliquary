@@ -18,6 +18,7 @@ public final class ReliquaryConfig {
 	private static final ForgeConfigSpec.IntValue RADIUS;
 
 	// ===== 首次进入世界时的发放 =====
+	private static final ForgeConfigSpec.IntValue RICE_REGENERATION_INTERVAL;
 	private static final ForgeConfigSpec.BooleanValue GRANT_START_ITEMS;
 	private static final ForgeConfigSpec.BooleanValue AUTO_EQUIP_SOURCE_OF_SINS;
 
@@ -590,6 +591,13 @@ public final class ReliquaryConfig {
 				.comment("掉落物吸附半径（格）")
 				.translation("config.summy_reliquary.option.maid.radius")
 				.defineInRange("radius", DEFAULT_RADIUS, MIN_RADIUS, MAX_RADIUS);
+		builder.pop();
+
+		builder.translation("config.summy_reliquary.group.general.freeloaders_rice")
+				.comment("白饭生效时锁满饥饿，并阻止进食。").push("freeloaders_rice");
+		RICE_REGENERATION_INTERVAL = builder.comment("白饭自然回血间隔（刻，20 刻 = 1 秒）")
+				.translation("config.summy_reliquary.option.freeloaders_rice.regeneration_interval_ticks")
+				.defineInRange("regeneration_interval_ticks", 80, 20, 1200);
 		builder.pop();
 
 		builder.translation("config.summy_reliquary.group.general.shared_abilities").push("shared_abilities");
@@ -2284,6 +2292,11 @@ public final class ReliquaryConfig {
 		}
 	}
 
+	public static int riceRegenerationIntervalTicks() {
+		return intOr(RICE_REGENERATION_INTERVAL, 80);
+	}
+
+	/** 2.0.0 / 2.17????????????????????? */
 	/** 2.0.0 / 2.17：定值真伤是否吃本模组的出伤乘区（默认关） */
 	public static boolean exactDamageGetsMultiplier() {
 		try {

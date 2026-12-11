@@ -336,7 +336,9 @@ public final class HolyLightEffect {
 		String id = typeId(source);
 		return HOLY_LIGHT_BURST_ID.equals(id) || GOLDEN_RAZOR_ID.equals(id) || REVELATION_ID.equals(id)
 				|| GODHEAD_AURA_ID.equals(id) || SACRIFICE_ID.equals(id) || DEMON_FLAME_ID.equals(id)
-				|| ABYSS_AURA_ID.equals(id) || SACRED_VERDICT_EMPOWERED_ID.equals(id);
+				|| ABYSS_AURA_ID.equals(id) || SACRED_VERDICT_EMPOWERED_ID.equals(id)
+				// 复仇之魂带玩家归属，深渊领主的周期狱火无攻击者。
+				|| (HELLFIRE_ID.equals(id) && source.getEntity() instanceof ServerPlayer);
 	}
 
 	/**
@@ -370,7 +372,7 @@ public final class HolyLightEffect {
 	 * 1.8.6：本模组的**真伤**（用来决定"命中后要不要清掉受害者的保护帧"）。
 	 *
 	 * <p>= {@link #isDivine} ∪ {@link #isExactDamage} ∪ 献祭自伤。两份名单**互不包含**
-	 * （{@code isDivine} 独有圣光 / 黑心碎裂 / 狱火；{@code isExactDamage} 独有神性光环 / 契约献祭），
+	 * （{@code isDivine} 独有圣光 / 黑心碎裂 / 无玩家归属的狱火；{@code isExactDamage} 独有神性光环 / 契约献祭），
 	 * 所以必须取并集；{@code sacrifice_self} 两边都没有，单独补。
 	 * {@code golden_razor}（金刀片）是**物理**伤害、不算真伤，所以显式排除（它两份名单里都有）。
 	 */
