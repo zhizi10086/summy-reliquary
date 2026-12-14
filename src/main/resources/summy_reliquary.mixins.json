@@ -18,6 +18,7 @@
     "ItemCooldownsAccess",
     "ItemCooldownEntryAccess",
     "LivingEquipmentAccess",
+    "BetterCombatServerMixin",
     "SpearAttackMixin",
     "SpearAnvilMixin",
     "SpearSeSettlementMixin",
@@ -38,6 +39,8 @@
     "HumanoidModelMixin",
     "HeldItemFeatureRendererMixin",
     "ItemInHandRendererMixin",
+    "BetterCombatTargetMixin",
+    "BetterCombatAxisMixin",
     "RitualWeaponInputMixin"
   ],
   "injectors": {

@@ -1,5 +1,7 @@
 package com.summy.reliquary;
 
+import com.summy.reliquary.compat.BetterCombatMelee;
+
 import com.summy.reliquary.command.ReliquaryCommand;
 import com.summy.reliquary.config.ReliquaryConfig;
 import com.summy.reliquary.effect.AttributeManager;
@@ -901,10 +903,10 @@ public final class ReliquaryEvents {
 			return;
 		}
 		// 1.7.9：四把仪式武器的门槛 —— 未达标时"完全禁用所有能力"，左键近战伤害整体归零。
-		// 判据只看**主手**：其余武器 / 空手 / 别人的攻击一律不受影响。
+		// BC 混持的直接命中按服务端实际出手判定。
 		if (event.getSource().getEntity() instanceof ServerPlayer gateAttacker
 				&& gateAttacker != event.getEntity()
-				&& !com.summy.reliquary.effect.WeaponGates.mainHandAttackAllowed(gateAttacker)) {
+				&& !BetterCombatMelee.allowed(gateAttacker, event.getEntity(), event.getSource())) {
 			event.setAmount(0.0F);
 			event.setCanceled(true);
 			return;
@@ -1331,7 +1333,7 @@ public final class ReliquaryEvents {
 		}
 		com.summy.reliquary.effect.ShadowDash.refreshAttackBonus(player);
 		if (com.summy.reliquary.effect.ShadowDash.isInvulnerable(player)
-				|| (com.summy.reliquary.effect.WeaponGates.isRitualWeapon(player.getMainHandItem().getItem())
+				|| (com.summy.reliquary.effect.WeaponGates.isRitualWeapon(BetterCombatMelee.attackWeapon(player, event.getTarget()))
 						&& (player.isUsingItem() || !com.summy.reliquary.effect.WeaponGates.meleeReady(player)))) {
 			event.setCanceled(true);
 		}

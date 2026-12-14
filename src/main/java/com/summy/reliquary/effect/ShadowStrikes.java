@@ -2,6 +2,7 @@ package com.summy.reliquary.effect;
 
 import com.summy.reliquary.ReliquaryEvents;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.compat.BetterCombatMelee;
 import com.summy.reliquary.compat.EnchantmentReforgedCompat;
 import com.summy.reliquary.compat.HardcoreRevivalCompat;
 import com.summy.reliquary.compat.SummyThreatShieldCompat;
@@ -44,7 +45,7 @@ public final class ShadowStrikes {
 		if (player == null || linkedDamage || !Float.isFinite(amount) || amount <= 0 || source.is(PASSIVE)
 				|| HardcoreRevivalCompat.isKnockedOut(player) || player.isAlliedTo(target)
 				|| (target instanceof ServerPlayer victim && !player.canHarmPlayer(victim))
-				|| (source.getDirectEntity() == player && !WeaponGates.mainHandAttackAllowed(player))) {
+				|| (source.getDirectEntity() == player && !BetterCombatMelee.allowed(player, target, source))) {
 			player = null;
 		}
 		boolean robe = player != null && DemonShadow.robeHidden(player);
@@ -154,7 +155,7 @@ public final class ShadowStrikes {
 	/** 真伤补差在原版调用返回后发生，按已经实际结算的部分单独通知。 */
 	static void afterTopUp(LivingEntity target, DamageSource source, float amount) {
 		if (amount > 0.0F && source.getEntity() instanceof ServerPlayer player && player != target
-				&& SLASH.get() == null && !source.is(PASSIVE) && !player.isAlliedTo(target) && (source.getDirectEntity() != player || WeaponGates.mainHandAttackAllowed(player))
+				&& SLASH.get() == null && !source.is(PASSIVE) && !player.isAlliedTo(target) && (source.getDirectEntity() != player || BetterCombatMelee.allowed(player, target, source))
 				&& (!(target instanceof ServerPlayer victim) || player.canHarmPlayer(victim)) && DemonShadow.robeHidden(player)) {
 			breakRobe(player, target, null);
 		}
