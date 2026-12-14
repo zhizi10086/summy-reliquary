@@ -40,6 +40,8 @@
     "HumanoidModelMixin",
     "HeldItemFeatureRendererMixin",
     "ItemInHandRendererMixin",
+    "BetterCombatTargetMixin",
+    "BetterCombatAxisMixin",
     "RitualWeaponInputMixin"
   ],
   "injectors": {
