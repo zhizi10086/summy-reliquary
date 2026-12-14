@@ -30,13 +30,6 @@ public abstract class SpearAnvilMixin {
 		return ((AbstractContainerMenu) (Object) this).getSlot(0).getItem();
 	}
 
-	@WrapOperation(method = "createResult", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/world/item/enchantment/Enchantment;isCompatibleWith(Lnet/minecraft/world/item/enchantment/Enchantment;)Z"))
-	private boolean summyReliquary$impalingConflict(Enchantment first, Enchantment second,
-			Operation<Boolean> original) {
-		return (!(summyReliquary$left().getItem() instanceof SpearItem) || !SpearEnchantments.conflicts(first, second))
-				&& original.call(first, second);
-	}
 
 	@WrapOperation(method = "createResult", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/world/item/enchantment/Enchantment;canEnchant(Lnet/minecraft/world/item/ItemStack;)Z"))

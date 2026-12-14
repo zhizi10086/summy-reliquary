@@ -1,11 +1,14 @@
 package com.summy.reliquary.integration.recipe;
 
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.effect.EvilRecipeGate;
 import com.summy.reliquary.effect.EvilUnlock;
 import com.summy.reliquary.effect.RedemptionRecipeGate;
 import com.summy.reliquary.effect.SpiritAltarRecipeGate;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -66,6 +69,18 @@ public final class GatedRecipeRegistry {
 
 	public static boolean isGatedRecipe(Recipe<?> recipe) {
 		return recipe != null && isGatedRecipe(recipe.getId());
+	}
+
+	/** 取出结算前读取玩家当前资格，包括结果生成后才发生的路线变化。 */
+	public static Component lockMessage(ServerPlayer player, ItemStack stack) {
+		if (!isGatedResult(stack)) {
+			return null;
+		}
+		Component message = RedemptionRecipeGate.lockMessage(player, stack);
+		if (message == null) {
+			message = SpiritAltarRecipeGate.lockMessage(player, stack);
+		}
+		return message != null ? message : EvilRecipeGate.lockMessage(player, stack);
 	}
 
 	public static boolean isGatedResult(ItemStack stack) {

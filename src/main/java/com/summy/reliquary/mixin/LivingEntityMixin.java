@@ -76,11 +76,6 @@ public abstract class LivingEntityMixin {
 		}
 	}
 
-	@Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), require = 1)
-	private void summyReliquary$recordLossBeforeTotem(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
-		ShadowStrikes.beforeTotem((LivingEntity) (Object) this, source);
-	}
-
 	@Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), cancellable = true)
 	private void summyReliquary$skipDeathProtectionWhileKnockedOut(DamageSource source,
 			CallbackInfoReturnable<Boolean> cir) {
@@ -89,11 +84,17 @@ public abstract class LivingEntityMixin {
 		}
 	}
 
-	@Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
-	private void summyReliquary$recordDeathProtection(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
-		if (cir.getReturnValueZ()) {
-			com.summy.reliquary.effect.TrueDamageLimits.recordDeathProtection((LivingEntity) (Object) this, source);
+	// 在受伤调用点记录实际免死结果，兼容其他模组从 HEAD 提前返回。
+	@WrapOperation(method = "hurt", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/world/entity/LivingEntity;checkTotemDeathProtection(Lnet/minecraft/world/damagesource/DamageSource;)Z"), require = 1)
+	private boolean summyReliquary$recordDeathProtection(LivingEntity target, DamageSource source,
+			Operation<Boolean> original) {
+		ShadowStrikes.beforeTotem(target, source);
+		boolean protectedHit = original.call(target, source);
+		if (protectedHit) {
+			com.summy.reliquary.effect.TrueDamageLimits.recordDeathProtection(target, source);
 		}
+		return protectedHit;
 	}
 
 	/**

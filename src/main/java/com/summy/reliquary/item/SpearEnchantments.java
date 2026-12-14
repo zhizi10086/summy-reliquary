@@ -16,8 +16,6 @@ public final class SpearEnchantments {
 	private static final Set<String> SE_ALLOWED = Set.of("sharpness_plus", "spellblade", "lifesteal",
 			"quick_strike", "surprise", "execution", "life_mending");
 	private static final Set<String> SE_EXCLUDED = Set.of("beheading", "hidden_blade", "electric_blade");
-	private static final Set<String> EXCLUSIVE_WITH_IMPALING = Set.of("minecraft:smite",
-			"minecraft:bane_of_arthropods");
 
 	private SpearEnchantments() {}
 
@@ -33,18 +31,6 @@ public final class SpearEnchantments {
 					&& (SE_ALLOWED.contains(id.getPath()) || defaultValue);
 			default -> defaultValue;
 		};
-	}
-
-	public static boolean conflicts(Enchantment first, Enchantment second) {
-		ResourceLocation firstId = id(first);
-		ResourceLocation secondId = id(second);
-		return firstId != null && secondId != null
-				&& (isImpaling(firstId) && EXCLUSIVE_WITH_IMPALING.contains(secondId.toString())
-				|| isImpaling(secondId) && EXCLUSIVE_WITH_IMPALING.contains(firstId.toString()));
-	}
-
-	private static boolean isImpaling(ResourceLocation id) {
-		return id.getNamespace().equals("minecraft") && id.getPath().equals("impaling");
 	}
 
 	private static ResourceLocation id(Enchantment enchantment) {

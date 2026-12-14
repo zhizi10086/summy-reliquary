@@ -1782,29 +1782,46 @@ public final class ForgeDevCheck {
 				.orElse("无 Curios 数据");
 	}
 
-	/** 合成拦截：未赎清时产物被收走并退回材料，赎清后放行 */
+	/** 用实际配方填充工作台并点击结果，关台时由原版归还尚未消耗的原料。 */
+	private static void checkCraftingClick(ServerPlayer player, Item output, boolean quickMove) {
+		var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(output);
+		var recipe = player.serverLevel().getRecipeManager().byKey(id).orElseThrow();
+		var access = net.minecraft.world.inventory.ContainerLevelAccess.create(player.serverLevel(), player.blockPosition());
+		var menu = new net.minecraft.world.inventory.CraftingMenu(0, player.getInventory(), access);
+		try {
+			var grid = new net.minecraft.world.inventory.TransientCraftingContainer(menu, 3, 3);
+			fillCraftingGrid(grid, (net.minecraft.world.item.crafting.CraftingRecipe) recipe);
+			for (int i = 0; i < grid.getContainerSize(); i++) {
+				menu.getSlot(i + 1).set(grid.getItem(i));
+			}
+			if (!menu.getSlot(0).getItem().is(output)) {
+				throw new IllegalStateException("工作台未生成预期结果：" + id);
+			}
+			menu.clicked(0, 0, quickMove ? net.minecraft.world.inventory.ClickType.QUICK_MOVE
+					: net.minecraft.world.inventory.ClickType.PICKUP, player);
+			player.inventoryMenu.setCarried(menu.getCarried());
+			menu.setCarried(ItemStack.EMPTY);
+		} finally {
+			menu.removed(player);
+		}
+	}
+
 	private static void testRecipeGate(ServerPlayer player) {
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		SinManager.setState(player, Sin.PRIDE, SinManager.SinState.ACTIVATED);
 
-		ItemStack crafted = new ItemStack(SummyReliquary.REDEMPTION.get(), 1);
-		player.getInventory().add(crafted.copy());
 		int before = countRedemption(player);
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player, crafted,
-				new net.minecraft.world.SimpleContainer(9)));
+		checkCraftingClick(player, SummyReliquary.REDEMPTION.get(), true);
 		int afterBlocked = countRedemption(player);
-		log("配方拦截（七罪未清）：背包里的赎罪 " + before + " → " + afterBlocked + "（应被收走，且退回 8 个材料）");
+		log("配方拦截（七罪未清）：背包里的赎罪 " + before + " → " + afterBlocked + "（数量应不变，关台返还 8 个原料）");
 
 		for (Sin sin : Sin.values()) {
 			SinManager.setState(player, sin, SinManager.SinState.REDEEMED);
 		}
-		ItemStack crafted2 = new ItemStack(SummyReliquary.REDEMPTION.get(), 1);
-		player.getInventory().add(crafted2.copy());
 		int before2 = countRedemption(player);
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player, crafted2,
-				new net.minecraft.world.SimpleContainer(9)));
+		checkCraftingClick(player, SummyReliquary.REDEMPTION.get(), true);
 		int afterAllowed = countRedemption(player);
-		log("配方拦截（七罪已清）：背包里的赎罪 " + before2 + " → " + afterAllowed + "（应保持不变）");
+		log("配方拦截（七罪已清）：背包里的赎罪 " + before2 + " → " + afterAllowed + "（应增加 1）");
 	}
 
 	private static int countRedemption(ServerPlayer player) {
@@ -3205,16 +3222,14 @@ public final class ForgeDevCheck {
 	}
 
 	/**
-	 * 配方门禁（1.7.0 新表）：天使线（无标记 → 收产物 + 退回该配方的全部新材料）与
-	 * 仪式法袍（未签约 → 收产物 + 退料）。
+	 * 配方门禁（1.7.0 新表）：天使线（无标记 → 拒绝取出，关台后核对原料）与
+	 * 仪式法袍（未签约 → 拒绝取出）。
 	 */
 	private static void checkRecipeGate(ServerPlayer player) {
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, false);
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.THE_BODY.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.THE_BODY.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.THE_BODY.get(), false);
 		int body = com.summy.reliquary.sin.SinEffects.countItem(player, SummyReliquary.THE_BODY.get());
 		int beef = com.summy.reliquary.sin.SinEffects.countItem(player, Items.BEEF);
 		int crystals = com.summy.reliquary.sin.SinEffects.countItem(player, Items.PRISMARINE_CRYSTALS);
@@ -3227,17 +3242,13 @@ public final class ForgeDevCheck {
 
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.THE_BODY.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.THE_BODY.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.THE_BODY.get(), false);
 		boolean kept = player.inventoryMenu.getCarried().is(SummyReliquary.THE_BODY.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
-		// 仪式法袍：未签约 → 收走 + 退料；签约后 → 放行
+		// 仪式法袍：未签约 → 阻止取出，关台返还原料；签约后 → 放行
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.CEREMONIAL_ROBES.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.CEREMONIAL_ROBES.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.CEREMONIAL_ROBES.get(), false);
 		int robesLeft = com.summy.reliquary.sin.SinEffects.countItem(player, SummyReliquary.CEREMONIAL_ROBES.get());
 		int goldBack = com.summy.reliquary.sin.SinEffects.countItem(player, Items.GOLD_INGOT);
 		int woolBack = com.summy.reliquary.sin.SinEffects.countItem(player, Items.BLACK_WOOL);
@@ -3245,9 +3256,7 @@ public final class ForgeDevCheck {
 		boolean robesBlocked = robesLeft == 0 && goldBack == 3 && woolBack == 5 && scrapBack == 1;
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.CEREMONIAL_ROBES.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.CEREMONIAL_ROBES.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.CEREMONIAL_ROBES.get(), false);
 		boolean robesKept = player.inventoryMenu.getCarried().is(SummyReliquary.CEREMONIAL_ROBES.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, false);
@@ -8093,11 +8102,9 @@ public final class ForgeDevCheck {
 				&& com.summy.reliquary.config.ReliquaryConfig.betrayalTauntSeconds() == 18
 				&& com.summy.reliquary.config.ReliquaryConfig.betrayalCooldownSeconds() == 5;
 
-		// 无恶魔标记强合：收走产物并完整退料。
+		// 无恶魔标记时拒绝取出，关闭工作台后收回原料。
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.BETRAYAL.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.BETRAYAL.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.BETRAYAL.get(), false);
 		boolean refunded = player.inventoryMenu.getCarried().isEmpty()
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.IRON_INGOT) == 3
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.ROTTEN_FLESH) == 1;
@@ -10703,25 +10710,18 @@ public final class ForgeDevCheck {
 		boolean mark = com.summy.reliquary.effect.EvilUnlock.THE_MARK
 				.unlocked(com.summy.reliquary.effect.PlayerFlags.evilUnlocks(player));
 
-		// 门禁：未解锁时合成咒印 → 收走产物 + 退回 3 个「6」
+		// 门禁：未解锁时合成咒印 → 阻止取出，关台返还 3 个「6」
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player, 0);
 		int unlocksAtGate = com.summy.reliquary.effect.PlayerFlags.evilUnlocks(player);
-		// ① 直接调用门禁（排除事件总线的干扰）
+		// 普通取出和快移分别走真实工作台，验证关台后的原料和产物。
 		player.getInventory().clearContent();
-		// 注意：事件里要传"手上那份"产物、背包里放副本 —— 因为 Inventory#add 会把传入的 stack 清空
-		ItemStack craftedDirect = new ItemStack(SummyReliquary.THE_MARK.get());
-		player.getInventory().add(craftedDirect.copy());
-		com.summy.reliquary.effect.EvilRecipeGate.onCrafted(new PlayerEvent.ItemCraftedEvent(
-				player, craftedDirect, player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.THE_MARK.get(), false);
 		int marksAfterDirect = player.getInventory().countItem(SummyReliquary.THE_MARK.get());
 		int sixAfterDirect = player.getInventory().countItem(SummyReliquary.SIX.get());
-		boolean gateDirect = marksAfterDirect == 0 && sixAfterDirect == 3;
-		// ② 通过事件总线（游戏内的真实路径）
+		boolean gateDirect = player.inventoryMenu.getCarried().isEmpty() && marksAfterDirect == 0 && sixAfterDirect == 3;
+		// ② 快移取出
 		player.getInventory().clearContent();
-		ItemStack crafted = new ItemStack(SummyReliquary.THE_MARK.get());
-		player.getInventory().add(crafted.copy());
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(
-				player, crafted, player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.THE_MARK.get(), true);
 		int marksAfterGate = player.getInventory().countItem(SummyReliquary.THE_MARK.get());
 		int sixAfterGate = player.getInventory().countItem(SummyReliquary.SIX.get());
 		boolean gateBlocks = marksAfterGate == 0 && sixAfterGate == 3;
@@ -10731,10 +10731,7 @@ public final class ForgeDevCheck {
 				com.summy.reliquary.effect.PlayerFlags.evilUnlocks(player)
 						| com.summy.reliquary.effect.EvilUnlock.THE_MARK.bit());
 		player.getInventory().clearContent();
-		ItemStack crafted2 = new ItemStack(SummyReliquary.THE_MARK.get());
-		player.getInventory().add(crafted2.copy());
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(
-				player, crafted2, player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.THE_MARK.get(), true);
 		boolean gateAllows = player.getInventory().countItem(SummyReliquary.THE_MARK.get()) == 1;
 
 		// 666 → 永久锁定天使线（掉回 600 也不解除）
@@ -10779,7 +10776,7 @@ public final class ForgeDevCheck {
 		log("邪恶门禁：未解锁合成被拦（咒印消失 + 退回 3 个「6」）=" + gateBlocks + "（应 true）、"
 				+ "解锁后合成放行=" + gateAllows + "（应 true）；诊断：拦截后 咒印="
 				+ marksAfterGate + "（应 0）、「6」=" + sixAfterGate + "（应 3）、gate 时的解锁位图="
-				+ unlocksAtGate + "（应 0）、直接调用门禁=" + gateDirect + "（应 true；咒印="
+				+ unlocksAtGate + "（应 0）、普通取出被拦=" + gateDirect + "（应 true；咒印="
 				+ marksAfterDirect + "、「6」=" + sixAfterDirect + "）");
 		log("666：锁定天使线=" + locked + "（应 true）、掉回 600 仍锁定=" + stillLocked + "（应 true）、"
 				+ "解锁位图不回收=" + (unlocksAfterDrop == unlocksAt666) + "（应 true）、1000→亚巴顿="
@@ -10921,15 +10918,19 @@ public final class ForgeDevCheck {
 		var recipe = server.getRecipeManager().byKey(SummyReliquary.id("sacred_heart")).orElse(null);
 		boolean exists = recipe != null && recipe.getResultItem(player.level().registryAccess())
 				.is(SummyReliquary.SACRED_HEART.get());
-		// 无门槛：构造一次合成事件，产物必须原样留在背包里（不被退回、不被收走）
+		// 无资格取出时，背包内的旧圣心应完整保留。
 		player.getInventory().clearContent();
-		ItemStack crafted = new ItemStack(SummyReliquary.SACRED_HEART.get());
-		player.getInventory().add(crafted);
+		player.getInventory().add(new ItemStack(SummyReliquary.SACRED_HEART.get()));
 		int before = player.getInventory().countItem(SummyReliquary.SACRED_HEART.get());
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(
-				player, crafted, player.inventoryMenu.getCraftSlots()));
+		boolean wasAngel = com.summy.reliquary.effect.PlayerFlags.hasAngel(player);
+		try {
+			com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
+			checkCraftingClick(player, SummyReliquary.SACRED_HEART.get(), true);
+		} finally {
+			com.summy.reliquary.effect.PlayerFlags.setAngel(player, wasAngel);
+		}
 		int after = player.getInventory().countItem(SummyReliquary.SACRED_HEART.get());
-		boolean noGate = before == 1 && after == 1;
+		boolean keptOriginal = before == 1 && after == 1;
 		// 诊断：三个入口的快照方法都不能抛异常（写盘入口的监听在 ReliquaryEvents 里）
 		boolean snapshotOk = true;
 		try {
@@ -10941,8 +10942,8 @@ public final class ForgeDevCheck {
 			snapshotOk = false;
 			log("诊断入口抛异常：" + throwable);
 		}
-		log("圣心配方：sacred_heart 存在=" + exists + "（应 true）、结果=圣心；无门槛（合成事件后产物保留）="
-				+ noGate + "（应 true，产物 " + before + " → " + after + "）");
+		log("圣心配方：sacred_heart 存在=" + exists + "（应 true）、结果=圣心；未解锁快移保留旧件="
+				+ keptOriginal + "（应 true，产物 " + before + " → " + after + "）");
 		log("1.5.8 诊断：栏位快照入口不抛异常=" + snapshotOk + "（应 true）、保存监听（SaveToFile）已注册"
 				+ "（编译期绑定）；心之碎片真正掉落时的 INFO 日志已在上方用例触发");
 		player.getInventory().clearContent();
@@ -13436,15 +13437,11 @@ public final class ForgeDevCheck {
 		boolean gateRegistered = com.summy.reliquary.effect.EvilUnlock.gatedRecipes()
 				.containsKey(SummyReliquary.id("occult_eye"));
 
-		// ② 配方门禁（1.7.0 新表）：未解锁时"收走产物 + 退回 末影之眼×4 / 回响碎片×3 / 夜之幽魂×1 / 下界合金碎片×1"
+		// ② 未解锁时拒绝取出魔眼，关台后核对实际配方的所有输入。
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player, 0);
 		com.summy.reliquary.effect.PlayerFlags.setEvil(player, 0.0D);
 		player.getInventory().clearContent();
-		net.minecraft.world.item.ItemStack crafted = new net.minecraft.world.item.ItemStack(
-				SummyReliquary.OCCULT_EYE.get());
-		player.getInventory().add(crafted.copy());
-		MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent(
-				player, crafted, player.getInventory()));
+		checkCraftingClick(player, SummyReliquary.OCCULT_EYE.get(), true);
 		int wraithBack = player.getInventory().countItem(SummyReliquary.NIGHT_WRAITH.get());
 		int eyeBack = player.getInventory().countItem(Items.ENDER_EYE);
 		int echoBack = player.getInventory().countItem(Items.ECHO_SHARD);
@@ -14014,10 +14011,7 @@ public final class ForgeDevCheck {
 		// ④ 魔眼：被门禁拦下的强合 / 直接持有都不算，只有通过 700 门禁的升级才算
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player, 0);
-		ItemStack blocked = new ItemStack(SummyReliquary.OCCULT_EYE.get());
-		player.getInventory().add(blocked.copy());
-		com.summy.reliquary.effect.EvilRecipeGate.onCrafted(new PlayerEvent.ItemCraftedEvent(
-				player, blocked, player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.OCCULT_EYE.get(), true);
 		boolean blockedNoFire = !advancementDone(player, "evil_eye");
 		player.getInventory().clearContent();
 		player.getInventory().add(new ItemStack(SummyReliquary.OCCULT_EYE.get()));
@@ -14027,10 +14021,7 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player,
 				com.summy.reliquary.effect.PlayerFlags.evilUnlocks(player)
 						| com.summy.reliquary.effect.EvilUnlock.OCCULT_EYE.bit());
-		ItemStack upgraded = new ItemStack(SummyReliquary.OCCULT_EYE.get());
-		player.getInventory().add(upgraded.copy());
-		com.summy.reliquary.effect.EvilRecipeGate.onCrafted(new PlayerEvent.ItemCraftedEvent(
-				player, upgraded, player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.OCCULT_EYE.get(), true);
 		boolean upgradedFire = advancementDone(player, "evil_eye");
 
 		log("成就触发（1.6.9）：自愈补发不触发「成交」=" + selfHealNoFire + "（应 true）、真签约触发="
@@ -14788,9 +14779,7 @@ public final class ForgeDevCheck {
 		// ③ 三位一体（1.8.1 起需要天使标记）：配方只实耗心之碎片 → 取产物时退还三件套
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.TRINITY.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.TRINITY.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.TRINITY.get(), false);
 		int trinityHeld = com.summy.reliquary.sin.SinEffects.countItem(player, SummyReliquary.TRINITY.get())
 				+ (player.inventoryMenu.getCarried().is(SummyReliquary.TRINITY.get()) ? 1 : 0);
 		int bodyBack = com.summy.reliquary.sin.SinEffects.countItem(player, SummyReliquary.THE_BODY.get());
@@ -14813,18 +14802,14 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player, 0);
 		com.summy.reliquary.effect.PlayerFlags.setEvil(player, 0.0D);
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.HOLY_LIGHT.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.HOLY_LIGHT.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.HOLY_LIGHT.get(), false);
 		boolean holyLightBlocked = com.summy.reliquary.sin.SinEffects
 				.countItem(player, SummyReliquary.HOLY_LIGHT.get()) == 0
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.GLOWSTONE) == 4
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.SEA_LANTERN) == 4
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.GOLDEN_APPLE) == 1;
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.VENGEFUL_SPIRIT.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.VENGEFUL_SPIRIT.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.VENGEFUL_SPIRIT.get(), false);
 		boolean vengefulBlocked = com.summy.reliquary.sin.SinEffects
 				.countItem(player, SummyReliquary.VENGEFUL_SPIRIT.get()) == 0
 				&& com.summy.reliquary.sin.SinEffects.countItem(player, Items.BLAZE_POWDER) == 4
@@ -15352,7 +15337,7 @@ public final class ForgeDevCheck {
 		};
 	}
 
-	/** 1.7.1：圣心配方补上门禁 —— 无天使标记合成 → 收走产物 + 退回 6/2/1；有标记 → 放行 */
+	/** 1.7.1：圣心配方补上门禁 —— 无天使标记合成 → 拒绝取出、关台收回 6/2/1；有标记 → 放行 */
 	private static void checkSacredHeartGate(ServerPlayer player) {
 		resetDemonPactState(player);
 		player.getInventory().clearContent();
@@ -15360,22 +15345,19 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SACRED_HEART.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.SACRED_HEART.get()), player.inventoryMenu.getCraftSlots()));
-		// 被拦下时产物必须被收走（光标上 / 背包里都不该剩下）
+		checkCraftingClick(player, SummyReliquary.SACRED_HEART.get(), false);
+		// 被拦下时产物不能取出（光标上 / 背包里都不该剩下）
 		boolean productRemains = player.inventoryMenu.getCarried().is(SummyReliquary.SACRED_HEART.get())
 				|| countItem(player, SummyReliquary.SACRED_HEART.get()) > 0;
-		boolean blockedRefunded = countItem(player, SummyReliquary.HEART_SHARD.get()) == 6
-				&& countItem(player, Items.BLAZE_POWDER) == 2
-				&& countItem(player, SummyReliquary.WOODEN_CROSS.get()) == 1;
+		int shards = countItem(player, SummyReliquary.HEART_SHARD.get());
+		int powder = countItem(player, Items.BLAZE_POWDER);
+		int crosses = countItem(player, SummyReliquary.WOODEN_CROSS.get());
+		boolean blockedRefunded = shards == 6 && powder == 2 && crosses == 1;
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
 		// 有天使标记 → 正常放行
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SACRED_HEART.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.SACRED_HEART.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.SACRED_HEART.get(), false);
 		boolean allowed = player.inventoryMenu.getCarried().is(SummyReliquary.SACRED_HEART.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
@@ -15384,11 +15366,9 @@ public final class ForgeDevCheck {
 				.jeiVisibility(false, false, false, false, false).get(SummyReliquary.id("sacred_heart")))
 				&& Boolean.TRUE.equals(com.summy.reliquary.effect.SpiritAltarRecipeGate
 						.jeiVisibility(true, false, false, false, false).get(SummyReliquary.id("sacred_heart")));
-		log("圣心配方门禁（1.7.1）：无天使标记 → 产物被收走（产物残留=" + productRemains + "，应 false）、"
-				+ "退料 心之碎片×" + countItem(player, SummyReliquary.HEART_SHARD.get()) + " + 烈焰粉×"
-				+ countItem(player, Items.BLAZE_POWDER) + " + 木十字架×"
-				+ countItem(player, SummyReliquary.WOODEN_CROSS.get()) + "（退料正确=" + blockedRefunded
-				+ "，应 true；上面已把背包清掉所以显示 0/0/0）；有标记放行=" + allowed
+		log("圣心配方门禁（1.7.1）：无天使标记 → 产物未取出（产物残留=" + productRemains + "，应 false）、"
+				+ "关台收回 心之碎片×" + shards + " + 烈焰粉×" + powder + " + 木十字架×" + crosses
+				+ "（应 6/2/1，正确=" + blockedRefunded + "）；有标记放行=" + allowed
 				+ "（应 true）、JEI 按标记切换=" + jeiOk + "（应 true）");
 		player.getInventory().clearContent();
 	}
@@ -16166,10 +16146,7 @@ public final class ForgeDevCheck {
 
 		com.summy.reliquary.effect.PlayerFlags.setDaggerRecoveryOpen(player, false);
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SACRIFICIAL_DAGGER.get()));
-		MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent(
-				player, new ItemStack(SummyReliquary.SACRIFICIAL_DAGGER.get()),
-				player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.SACRIFICIAL_DAGGER.get(), false);
 		boolean blocked = !player.inventoryMenu.getCarried().is(SummyReliquary.SACRIFICIAL_DAGGER.get())
 				&& countItem(player, SummyReliquary.SACRIFICIAL_DAGGER.get()) == 0;
 		boolean refunded = countItem(player, Items.NETHERITE_SCRAP) == 1
@@ -16179,10 +16156,7 @@ public final class ForgeDevCheck {
 		player.getInventory().clearContent();
 
 		com.summy.reliquary.effect.PlayerFlags.setDaggerRecoveryOpen(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SACRIFICIAL_DAGGER.get()));
-		MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent(
-				player, new ItemStack(SummyReliquary.SACRIFICIAL_DAGGER.get()),
-				player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.SACRIFICIAL_DAGGER.get(), false);
 		boolean allowedWhenOpen = player.inventoryMenu.getCarried().is(SummyReliquary.SACRIFICIAL_DAGGER.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
@@ -16196,9 +16170,7 @@ public final class ForgeDevCheck {
 		com.summy.reliquary.effect.PlayerFlags.setDemon(player, true);
 		com.summy.reliquary.effect.PlayerFlags.setDemonSealed(player, true);
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player, 0);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.DARK_ARTS.get()));
-		MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent(
-				player, new ItemStack(SummyReliquary.DARK_ARTS.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.DARK_ARTS.get(), false);
 		boolean darkBlocked = !player.inventoryMenu.getCarried().is(SummyReliquary.DARK_ARTS.get());
 		boolean darkRefunded = countItem(player, Items.NETHER_STAR) == 1
 				&& countItem(player, SummyReliquary.SACRIFICIAL_DAGGER.get()) == 1
@@ -16209,9 +16181,7 @@ public final class ForgeDevCheck {
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setEvilUnlocks(player,
 				com.summy.reliquary.effect.EvilUnlock.OCCULT_EYE.bit());
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.DARK_ARTS.get()));
-		MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent(
-				player, new ItemStack(SummyReliquary.DARK_ARTS.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.DARK_ARTS.get(), false);
 		boolean darkAllowed = player.inventoryMenu.getCarried().is(SummyReliquary.DARK_ARTS.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
@@ -16422,7 +16392,7 @@ public final class ForgeDevCheck {
 	 * 1.7.9：两张长矛配方（短矛的防丢失表 / 炽天使之枪的升级表）与它们的门禁行为。
 	 *
 	 * <p>材料 / 退料一致性由 {@code checkRecipeCoverage} 的自动比对覆盖，这里只补"配方内容对了没"
-	 * 与"未达标时收走产物并原样退料"两件事。
+	 * 与"未达标时拦截并原样返还原料"两件事。
 	 */
 	private static void checkSpearRecipesAndGates(ServerPlayer player) {
 		MinecraftServer server = player.getServer();
@@ -16445,7 +16415,7 @@ public final class ForgeDevCheck {
 				&& seraph.getOrDefault(SummyReliquary.HOLY_SPEAR.get(), 0) == 1
 				&& seraph.getOrDefault(Items.GOLD_BLOCK, 0) == 1 && seraph.size() == 4;
 
-		// ① 炽天使之枪：没有天使标记 → 收走产物 + 退料（星 1 / 心之碎片 2 / 短矛 1 / 金块 1）
+		// ① 炽天使之枪：没有天使标记 → 阻止取出，关台返还原料（星 1 / 心之碎片 2 / 短矛 1 / 金块 1）
 		resetDemonPactState(player);
 		clearRobeAndSeal(player);
 		clearBlessingSlots(player);
@@ -16454,9 +16424,7 @@ public final class ForgeDevCheck {
 		player.getInventory().clearContent();
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setSpearRecoveryOpen(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SERAPH_SPEAR.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.SERAPH_SPEAR.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.SERAPH_SPEAR.get(), false);
 		boolean seraphBlocked = !player.inventoryMenu.getCarried().is(SummyReliquary.SERAPH_SPEAR.get());
 		boolean seraphRefunded = countItem(player, Items.NETHER_STAR) == 1
 				&& countItem(player, SummyReliquary.HEART_SHARD.get()) == 2
@@ -16467,19 +16435,15 @@ public final class ForgeDevCheck {
 
 		// ② 有天使标记 → 放行
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.SERAPH_SPEAR.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.SERAPH_SPEAR.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.SERAPH_SPEAR.get(), false);
 		boolean seraphAllowed = player.inventoryMenu.getCarried().is(SummyReliquary.SERAPH_SPEAR.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
 
-		// ③ 圣光短矛的防丢失配方：丢失态但**没有天使标记** → 收走 + 退料（圣光 1 / 三叉戟 1 / 萤石粉 2 / 金块 1）
+		// ③ 圣光短矛的防丢失配方：丢失态但**没有天使标记** → 阻止取出，关台返还原料（圣光 1 / 三叉戟 1 / 萤石粉 2 / 金块 1）
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
 		com.summy.reliquary.effect.PlayerFlags.setSpearRecoveryOpen(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.HOLY_SPEAR.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.HOLY_SPEAR.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.HOLY_SPEAR.get(), false);
 		boolean holyBlocked = !player.inventoryMenu.getCarried().is(SummyReliquary.HOLY_SPEAR.get());
 		boolean holyRefunded = countItem(player, SummyReliquary.HOLY_LIGHT.get()) == 1
 				&& countItem(player, Items.TRIDENT) == 1
@@ -16490,18 +16454,14 @@ public final class ForgeDevCheck {
 
 		// ④ 丢失态 + 天使标记 → 放行
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, true);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.HOLY_SPEAR.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.HOLY_SPEAR.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.HOLY_SPEAR.get(), false);
 		boolean holyAllowed = player.inventoryMenu.getCarried().is(SummyReliquary.HOLY_SPEAR.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
 
 		// ⑤ 只有天使标记、但没丢（未开放）→ 照样拦下（"仅在触发丢失后可用"）
 		com.summy.reliquary.effect.PlayerFlags.setSpearRecoveryOpen(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.HOLY_SPEAR.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.HOLY_SPEAR.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.HOLY_SPEAR.get(), false);
 		boolean holyBlockedWhenPresent = !player.inventoryMenu.getCarried().is(SummyReliquary.HOLY_SPEAR.get());
 		player.inventoryMenu.setCarried(ItemStack.EMPTY);
 		player.getInventory().clearContent();
@@ -17433,9 +17393,7 @@ public final class ForgeDevCheck {
 
 		// ① 三位一体：无天使标记 → 产物被收走 + 按配方退回全部材料（三件套 + 心之碎片）
 		com.summy.reliquary.effect.PlayerFlags.setAngel(player, false);
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.TRINITY.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.TRINITY.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.TRINITY.get(), false);
 		boolean trinityBlocked = player.inventoryMenu.getCarried().isEmpty()
 				&& countItem(player, SummyReliquary.THE_BODY.get()) == 1
 				&& countItem(player, SummyReliquary.THE_MIND.get()) == 1
@@ -17459,9 +17417,7 @@ public final class ForgeDevCheck {
 
 		// ③ 痛悔短祷：无恶魔标记 → 配方被拦（产物收走 + 退回全部材料）
 		player.getInventory().clearContent();
-		player.inventoryMenu.setCarried(new ItemStack(SummyReliquary.ACT_OF_CONTRITION.get()));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,
-				new ItemStack(SummyReliquary.ACT_OF_CONTRITION.get()), player.inventoryMenu.getCraftSlots()));
+		checkCraftingClick(player, SummyReliquary.ACT_OF_CONTRITION.get(), false);
 		boolean contritionBlocked = player.inventoryMenu.getCarried().isEmpty()
 				&& countItem(player, SummyReliquary.WOODEN_CROSS.get()) == 1
 				&& countItem(player, Items.FEATHER) == 1

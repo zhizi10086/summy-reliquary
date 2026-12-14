@@ -13,7 +13,6 @@ import com.summy.reliquary.effect.RiceHungerLock;
 import com.summy.reliquary.effect.RevelationTracker;
 import com.summy.reliquary.effect.RevelationAscension;
 import com.summy.reliquary.effect.RevelationBeam;
-import com.summy.reliquary.effect.RedemptionRecipeGate;
 import com.summy.reliquary.effect.PlayerFlags;
 import com.summy.reliquary.effect.SinRedemption;
 import com.summy.reliquary.effect.SinFragments;
@@ -777,14 +776,13 @@ public final class ReliquaryEvents {
 		}
 	}
 
-	/** 合成产物被取走：检查「赎罪」配方的开放条件 */
+	/** 结果取出后仅处理成功合成的奖励和进度 */
 	@SubscribeEvent
 	public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
-		RedemptionRecipeGate.onCrafted(event);
-		// 天使线配方（三件套 / 圣光 / 斗篷 / 神性 / 救恩 / 圣心）与仪式法袍的门禁：
-		// 判据不满足时收走产物并按该配方材料原样退回
+		// 资格在取出前复核。
+		// 成功后触发救恩进度或返还三位一体的三个部件。
 		com.summy.reliquary.effect.SpiritAltarRecipeGate.onCrafted(event);
-		// 邪恶度门禁（1.6.0）：未解锁时收走产物、退回材料
+		// 成功升级玄秘魔眼时触发进度。
 		com.summy.reliquary.effect.EvilRecipeGate.onCrafted(event);
 	}
 

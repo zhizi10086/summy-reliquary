@@ -2,6 +2,7 @@ package com.summy.reliquary.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.shaders.BlendMode;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -9,6 +10,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.summy.reliquary.SummyReliquary;
+import com.summy.reliquary.mixin.BlendModeAccess;
 import com.summy.reliquary.config.ReliquaryClientConfig;
 import com.summy.reliquary.config.ReliquaryClientConfig.Effect;
 import net.minecraft.client.Minecraft;
@@ -33,6 +35,7 @@ import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
@@ -282,6 +285,13 @@ final class VerdictEnvironmentLight {
 		boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
 		boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
 		boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+		BlendMode previousBlendMode = BlendModeAccess.summyReliquary$getLastApplied();
+		int equationRgb = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
+		int equationAlpha = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
+		int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+		int dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+		int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+		int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
 		try {
 			if (colorCopy == null || colorCopy.width != scene.width || colorCopy.height != scene.height) {
 				if (colorCopy != null) colorCopy.destroyBuffers();
@@ -338,7 +348,11 @@ final class VerdictEnvironmentLight {
 			GlStateManager._glUseProgram(program);
 			RenderSystem.depthMask(depthMask);
 			if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+			// 同时恢复实际混合状态和着色器缓存，避免下一次绘制跳过混合设置。
+			GL20.glBlendEquationSeparate(equationRgb, equationAlpha);
+			RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
 			if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+			BlendModeAccess.summyReliquary$setLastApplied(previousBlendMode);
 			if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
 			for (int i = 0; i < textures.length; i++) {
 				GlStateManager._activeTexture(GL13.GL_TEXTURE0 + i);

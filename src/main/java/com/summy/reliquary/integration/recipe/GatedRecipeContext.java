@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * 标记当前线程是否正在执行玩家可见的手动合成网格刷新。
  *
- * <p>只由原版工作台与玩家 2x2 合成共用的 {@code slotChangedCraftingGrid} 入口开启；
+ * <p>由原版工作台与玩家 2x2 合成的结果刷新、取出时的余物查询分别开启；
  * 机械合成、配方自动化和直接 {@code assemble} 调用默认都视为自动化。
  */
 public final class GatedRecipeContext {
