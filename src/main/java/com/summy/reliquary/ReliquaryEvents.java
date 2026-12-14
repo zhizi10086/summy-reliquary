@@ -172,6 +172,7 @@ public final class ReliquaryEvents {
 		SpearCombat.updateGrip(player);
 		// 1.5.9：本模组数据就绪登记（"这个实体实例 tick 过"）—— 读档阶段的 canEquip 一律放行
 		com.summy.reliquary.effect.PlayerFlags.markDataReady(player);
+		com.summy.reliquary.effect.DemonPact.tickPendingContract(player);
 		// 1.7.9：主手换了就立刻重算属性 —— 长矛的"攻击距离 +0.5 / +1.0"不能等下一次 10 tick 校准
 		net.minecraft.world.item.Item mainHand = player.getMainHandItem().getItem();
 		if (LAST_MAIN_HAND.put(player.getUUID(), mainHand) != mainHand) {
@@ -603,6 +604,7 @@ public final class ReliquaryEvents {
 			logSlotSnapshot(player, "离场");
 			MaidModeManager.forget(player);
 			SoulShield.forget(player);
+			com.summy.reliquary.effect.DemonPact.onLoggedOut(player);
 			com.summy.reliquary.effect.DemonPact.forget(player);
 			com.summy.reliquary.effect.Habit.forget(player);
 			com.summy.reliquary.effect.Betrayal.forget(player);
@@ -616,7 +618,6 @@ public final class ReliquaryEvents {
 			com.summy.reliquary.effect.Abaddon.forget(player);
 			com.summy.reliquary.effect.Godhead.forget(player);
 			com.summy.reliquary.effect.Sacrifice.forget(player);
-			com.summy.reliquary.effect.DemonPact.onLoggedOut(player);
 			RevelationAscension.forget(player);
 			RevelationBeam.forget(player);
 			AttributeManager.forget(player);

@@ -1,6 +1,7 @@
 package com.summy.reliquary.integration.recipe;
 
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -9,7 +10,7 @@ import java.util.Objects;
 /**
  * 标记当前线程是否正在执行玩家可见的手动合成网格刷新。
  *
- * <p>由原版工作台与玩家 2x2 合成的结果刷新、取出时的余物查询分别开启；
+ * <p>由原版与受支持的手动菜单刷新结果、原版取出时查询余物分别开启；
  * 机械合成、配方自动化和直接 {@code assemble} 调用默认都视为自动化。
  */
 public final class GatedRecipeContext {
@@ -17,6 +18,11 @@ public final class GatedRecipeContext {
 			ThreadLocal.withInitial(ArrayDeque::new);
 
 	private GatedRecipeContext() {
+	}
+
+	/** 精妙核心初始化升级时，结果槽已分配，但玩家的当前菜单尚未切换。 */
+	public interface StorageCrafting {
+		void summyReliquary$bindMenu(AbstractContainerMenu menu);
 	}
 
 	public static Scope enterManualCrafting(Player player) {

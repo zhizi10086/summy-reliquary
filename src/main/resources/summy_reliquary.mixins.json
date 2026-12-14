@@ -30,6 +30,8 @@
     "CraftingMenuMixin",
     "CraftingResultMenuMixin",
     "CraftingRemainderMixin",
+    "SophisticatedMenuMixin",
+    "SophisticatedCraftingMixin",
     "RecipeManagerMixin",
     "CraftingRecipeMixin"
   ],

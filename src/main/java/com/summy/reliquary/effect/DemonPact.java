@@ -131,7 +131,7 @@ public final class DemonPact {
 	private static final Map<UUID, Long> GUARD_UNTIL = new HashMap<>();
 	/**
 	 * Curios 1.21 的槽位尺寸与物品使用两条同步包；
-	 * 扩栏后的契约延后到下一服务器 tick 写入，避免客户端先收到越界槽位。
+	 * 扩栏后的契约等对应修饰符发出再写入，避免客户端先收到越界槽位。
 	 */
 	private static final Map<UUID, ItemStack> PENDING_CONTRACT_EQUIP = new HashMap<>();
 	/** 本次登录是否已经输出过契约吸血成功诊断 */
@@ -426,7 +426,7 @@ public final class DemonPact {
 		boolean want = PlayerFlags.isDemon(player);
 		int current = stacks.getSlots();
 		if (want && current < 1) {
-			handler.growSlotType(ReliquarySlots.DEMON_PACT, 1 - current);
+			SlotSizing.growTo(player, ReliquarySlots.DEMON_PACT, stacks, current, 1);
 		} else if (!want && current > 0) {
 			// 先清空格内物品，避免缩格时被挤出/丢失
 			for (int index = 0; index < current; index++) {
@@ -436,7 +436,19 @@ public final class DemonPact {
 		}
 	}
 
-	/** 槽位修饰符同步后的下一 tick，再发送契约物品本身。 */
+	/** Curios 每轮先发物品再发格数。等格数移出待同步集合，下一轮才允许发物品。 */
+	public static void tickPendingContract(ServerPlayer player) {
+		if (!PENDING_CONTRACT_EQUIP.containsKey(player.getUUID())) {
+			return;
+		}
+		var handler = CuriosApi.getCuriosInventory(player).orElse(null);
+		var stacks = handler == null ? null : handler.getCurios().get(ReliquarySlots.DEMON_PACT);
+		if (stacks != null && handler.getUpdatingInventories().contains(stacks)) {
+			return;
+		}
+		flushPendingContractEquip(player);
+	}
+
 	private static void flushPendingContractEquip(ServerPlayer player) {
 		ItemStack pending = PENDING_CONTRACT_EQUIP.remove(player.getUUID());
 		if (pending == null || pending.isEmpty()) {
@@ -1275,7 +1287,6 @@ public final class DemonPact {
 
 	/** 服务端每秒：契约自愈 + 每日刷新（衰减 / 上限重置）+ 里程碑兜底 */
 	public static void tickPlayer(ServerPlayer player) {
-		flushPendingContractEquip(player);
 		// 当前路线门禁不依赖契约总开关：非恶魔路线始终不得继续佩戴三件专属装备。
 		unequipNonDemonRouteEquipment(player);
 		if (!ReliquaryConfig.enableDemonPact()) {
@@ -1283,12 +1294,13 @@ public final class DemonPact {
 		}
 		// 契约自愈：持恶魔标记但没有契约 → 补发；没有标记但栏位还在 → 收回
 		// 1.7.1：判据＝恶魔标记 + **栏位里没有契约**（背包里躺着一份也算"没有佩戴"，要装进栏位）
-		if (PlayerFlags.isDemon(player) && !wearsContract(player)) {
+		if (PlayerFlags.isDemon(player) && !wearsContract(player) && !PENDING_CONTRACT_EQUIP.containsKey(player.getUUID())) {
 			grant(player, false);
 		} else if (!PlayerFlags.isDemon(player)) {
+			// 单靠扩栏饰品出现的空格不代表曾经签约，不能触发整套忏悔清理。
 			boolean hasSlot = CuriosApi.getCuriosInventory(player)
-					.map(handler -> handler.getCurios().containsKey(ReliquarySlots.DEMON_PACT)
-							&& handler.getCurios().get(ReliquarySlots.DEMON_PACT).getSlots() > 0)
+					.map(handler -> handler.getCurios().get(ReliquarySlots.DEMON_PACT))
+					.map(stacks -> stacks.getSlots() > SlotSizing.equipmentBonus(stacks))
 					.orElse(false);
 			if (hasSlot) {
 				revoke(player);
@@ -1449,6 +1461,8 @@ public final class DemonPact {
 	/** 玩家退出：释放登录期诊断状态；死亡重建不会调用此入口。 */
 	public static void onLoggedOut(ServerPlayer player) {
 		if (player != null) {
+			// 离线后没有下一次物品增量包，直接把唯一的待装备实例写入随玩家保存的栏位。
+			flushPendingContractEquip(player);
 			LIFESTEAL_LOGGED.remove(player.getUUID());
 		}
 	}

@@ -90,6 +90,16 @@ public final class GatedRecipeRegistry {
 		return message != null ? message : EvilRecipeGate.lockMessage(player, stack);
 	}
 
+	/** 结果槽取出前统一提示，调用方按各自菜单的槽位布局定位结果。 */
+	public static boolean denyTake(ServerPlayer serverPlayer, ItemStack stack) {
+		Component message = lockMessage(serverPlayer, stack);
+		if (message == null) {
+			return false;
+		}
+		serverPlayer.displayClientMessage(message, true);
+		return true;
+	}
+
 	public static boolean isGatedResult(ItemStack stack) {
 		return stack != null && !stack.isEmpty() && RESULT_ITEMS.contains(stack.getItem());
 	}
