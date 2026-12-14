@@ -421,7 +421,7 @@ public final class DemonPact {
 		boolean want = PlayerFlags.isDemon(player);
 		int current = stacks.getSlots();
 		if (want && current < 1) {
-			handler.growSlotType(ReliquarySlots.DEMON_PACT, 1 - current);
+			SlotSizing.growTo(player, ReliquarySlots.DEMON_PACT, stacks, current, 1);
 		} else if (!want && current > 0) {
 			// 先清空格内物品，避免缩格时被挤出/丢失
 			for (int index = 0; index < current; index++) {
@@ -1251,9 +1251,10 @@ public final class DemonPact {
 		if (PlayerFlags.isDemon(player) && !wearsContract(player)) {
 			grant(player, false);
 		} else if (!PlayerFlags.isDemon(player)) {
+			// 单靠扩栏饰品出现的空格不代表曾经签约，不能触发整套忏悔清理。
 			boolean hasSlot = CuriosApi.getCuriosInventory(player)
-					.map(handler -> handler.getCurios().containsKey(ReliquarySlots.DEMON_PACT)
-							&& handler.getCurios().get(ReliquarySlots.DEMON_PACT).getSlots() > 0)
+					.map(handler -> handler.getCurios().get(ReliquarySlots.DEMON_PACT))
+					.map(stacks -> stacks.getSlots() > SlotSizing.equipmentBonus(stacks))
 					.orElse(false);
 			if (hasSlot) {
 				revoke(player);

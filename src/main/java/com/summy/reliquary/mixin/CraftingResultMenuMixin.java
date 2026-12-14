@@ -3,7 +3,6 @@ package com.summy.reliquary.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.summy.reliquary.integration.recipe.GatedRecipeRegistry;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -40,11 +39,6 @@ public abstract class CraftingResultMenuMixin {
 				|| !(menu.getSlot(slot) instanceof ResultSlot result)) {
 			return false;
 		}
-		Component message = GatedRecipeRegistry.lockMessage(serverPlayer, result.getItem());
-		if (message == null) {
-			return false;
-		}
-		serverPlayer.displayClientMessage(message, true);
-		return true;
+		return GatedRecipeRegistry.denyTake(serverPlayer, result.getItem());
 	}
 }

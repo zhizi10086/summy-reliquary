@@ -3,8 +3,10 @@ package com.summy.reliquary.effect;
 import com.summy.reliquary.slot.ReliquarySlots;
 import com.summy.reliquary.util.CurioHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 
 /**
  * 按「阶段」动态调整栏位格数（1.6.2）。
@@ -76,6 +78,33 @@ public final class SlotSizing {
 		}
 	}
 
+	/** 扩栏饰品通过临时加法修饰符提供格子。排除 Curios 持久化的阶段校正，避免重复累加。 */
+	static int equipmentBonus(ICurioStacksHandler stacks) {
+		var permanent = stacks.getPermanentModifiers();
+		double bonus = 0;
+		for (var modifier : stacks.getModifiersByOperation(AttributeModifier.Operation.ADDITION)) {
+			if (!permanent.contains(modifier) && modifier.getAmount() > 0) {
+				bonus += modifier.getAmount();
+			}
+		}
+		return (int) bonus;
+	}
+
+	/** 锁栏期间摘下扩栏装备后，Curios 会把负格数显示为零。恢复时一并抵消这部分差额。 */
+	static void growTo(ServerPlayer player, String slotId, ICurioStacksHandler stacks, int current, int target) {
+		if (current == 0) {
+			var type = CuriosApi.getSlot(slotId, player.level());
+			if (type.isPresent()) {
+				double size = type.get().getSize();
+				for (var modifier : stacks.getModifiersByOperation(AttributeModifier.Operation.ADDITION)) {
+					size += modifier.getAmount();
+				}
+				current = Math.min(0, (int) size);
+			}
+		}
+		stacks.grow(target - current);
+	}
+
 	/** 把某个栏位的格数校正到目标值（缩格前先退回物品） */
 	public static void sync(ServerPlayer player, String slotId, int target) {
 		if (target < 0) {
@@ -90,11 +119,15 @@ public final class SlotSizing {
 			return;
 		}
 		int current = stacks.getSlots();
+		// 路线未解锁时仍收起整栏，已解锁时仅校正阶段提供的基础格数。
+		if (target > 0) {
+			target += equipmentBonus(stacks);
+		}
 		if (current == target) {
 			return;
 		}
 		if (target > current) {
-			handler.growSlotType(slotId, target - current);
+			growTo(player, slotId, stacks, current, target);
 			return;
 		}
 		// 缩格：先把要移除的格子里的物品退回背包
