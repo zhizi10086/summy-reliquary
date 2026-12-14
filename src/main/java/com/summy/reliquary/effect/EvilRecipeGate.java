@@ -16,15 +16,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 邪恶度配方门禁（1.6.0）：未解锁时"收走产物 + 退回材料"。
+ * 邪恶度配方门禁（1.6.0）：未解锁时拒绝取出产物。
  *
- * <p>配方本身是全局的（数据包条件做不到按玩家判定），所以照 {@code RedemptionRecipeGate} 的做法在
- * 取出产物时兜底；客户端装 JEI 时由 {@code ReliquaryJeiPlugin} 按玩家隐藏这些配方（见
+ * <p>配方本身是全局的（数据包条件做不到按玩家判定），因此在
+ * 取出产物前校验；客户端装 JEI 时由 {@code ReliquaryJeiPlugin} 按玩家隐藏这些配方（见
  * {@link EvilUnlock#gatedRecipes()}）。解锁状态是**永久**的（`evil_unlocks` 位图，邪恶度衰减不收回）。
  */
 public final class EvilRecipeGate {
 	/**
-	 * 受管配方的完整材料清单（按产物登记；没有登记的只收走产物、不退材料）。
+	 * 受管配方的材料清单，供数据自检核对。
 	 *
 	 * <p>1.7.0 起恶魔线的 6 张配方都有正式合成表，这里必须与
 	 * {@code data/summy-reliquary/recipes/<item>.json} 里的材料**逐项一致**（自检有自动比对）。
@@ -95,47 +95,22 @@ public final class EvilRecipeGate {
 		if (crafted.isEmpty()) {
 			return;
 		}
-		var id = BuiltInRegistries.ITEM.getKey(crafted.getItem());
+		if (crafted.is(SummyReliquary.OCCULT_EYE.get()) && lockMessage(player, crafted) == null) {
+			com.summy.reliquary.advancement.ReliquaryAdvancements.fire(player,
+					com.summy.reliquary.advancement.ReliquaryAdvancements.OCCULT_EYE_UPGRADED);
+		}
+	}
+
+	public static Component lockMessage(ServerPlayer player, ItemStack result) {
+		var id = BuiltInRegistries.ITEM.getKey(result.getItem());
 		if (id == null || !SummyReliquary.NAMESPACE.equals(id.getNamespace())) {
-			return;
+			return null;
 		}
 		EvilUnlock unlock = EvilUnlock.byItemId(id.getPath());
-		if (unlock == null) {
-			return; // 不受管 → 正常放行
+		if (unlock == null || unlock.unlocked(PlayerFlags.evilUnlocks(player))) {
+			return null;
 		}
-		if (unlock.unlocked(PlayerFlags.evilUnlocks(player))) {
-			// 已解锁 → 正常放行。1.6.9：进度「魔眼」就在这里判定 —— 只有真正走门禁放行的
-			// 「夜之幽魂 + 3×「6」→ 玄秘魔眼」才算（被 700 拦下的强合、指令直接给都不算）。
-			// 1.7.6：暗仪刺刀也借 700 档，但它**不该**触发「魔眼」进度，所以再确认产物本身。
-			if (unlock == EvilUnlock.OCCULT_EYE
-					&& crafted.getItem() == SummyReliquary.OCCULT_EYE.get()) {
-				com.summy.reliquary.advancement.ReliquaryAdvancements.fire(player,
-						com.summy.reliquary.advancement.ReliquaryAdvancements.OCCULT_EYE_UPGRADED);
-			}
-			return;
-		}
-
-		int count = Math.max(1, crafted.getCount());
-		// 1) 收走产物（可能在光标上，也可能已进背包）
-		ItemStack carried = player.inventoryMenu.getCarried();
-		if (carried.is(crafted.getItem())) {
-			carried.shrink(count);
-			player.inventoryMenu.setCarried(carried);
-		} else {
-			player.getInventory().clearOrCountMatchingItems(
-					stack -> stack.is(crafted.getItem()), count, player.inventoryMenu.getCraftSlots());
-		}
-		// 2) 退回材料
-		for (int round = 0; round < count; round++) {
-			for (ItemStack refund : REFUNDS.getOrDefault(crafted.getItem(), List.of())) {
-				ItemStack give = refund.copy();
-				if (!player.getInventory().add(give)) {
-					player.drop(give, false);
-				}
-			}
-		}
-		// 3) 提示（按"恶魔话语"约定：暗红斜体 + 行动栏）
-		player.displayClientMessage(Component.translatable("message.summy-reliquary.recipe.evil_locked")
-				.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(DemonPact.CHAT_RED)).withItalic(true)), true);
+		return Component.translatable("message.summy-reliquary.recipe.evil_locked")
+				.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(DemonPact.CHAT_RED)).withItalic(true));
 	}
 }

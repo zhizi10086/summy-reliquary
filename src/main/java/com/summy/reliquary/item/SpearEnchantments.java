@@ -17,8 +17,6 @@ public final class SpearEnchantments {
 	private static final Set<String> SE_ALLOWED = Set.of("sharpness_plus", "spellblade", "lifesteal",
 			"quick_strike", "surprise", "execution", "life_mending");
 	private static final Set<String> SE_EXCLUDED = Set.of("beheading", "hidden_blade", "electric_blade");
-	private static final Set<String> EXCLUSIVE_WITH_IMPALING = Set.of("minecraft:smite",
-			"minecraft:bane_of_arthropods");
 
 	private SpearEnchantments() {}
 
@@ -39,22 +37,18 @@ public final class SpearEnchantments {
 		};
 	}
 
-	public static boolean conflicts(Holder<Enchantment> first, Holder<Enchantment> second) {
-		ResourceLocation firstId = id(first);
-		ResourceLocation secondId = id(second);
-		return firstId != null && secondId != null
-				&& (isImpaling(firstId) && EXCLUSIVE_WITH_IMPALING.contains(secondId.toString())
-				|| isImpaling(secondId) && EXCLUSIVE_WITH_IMPALING.contains(firstId.toString()));
+	/** 仅在两把长矛上放行穿刺搭配任一原版近战伤害附魔。 */
+	public static boolean allowsDamageEnchantWithImpaling(Holder<Enchantment> first, Holder<Enchantment> second) {
+		if (net.neoforged.fml.ModList.get().isLoaded("universalenchants")) {
+			return false;
+		}
+		return first.is(Enchantments.IMPALING) && isMeleeDamageEnchant(second)
+				|| second.is(Enchantments.IMPALING) && isMeleeDamageEnchant(first);
 	}
 
-	/** 两把长矛允许原版伤害互斥组中的穿刺与锋利同存。 */
-	public static boolean allowsSharpnessWithImpaling(Holder<Enchantment> first, Holder<Enchantment> second) {
-		return first.is(Enchantments.IMPALING) && second.is(Enchantments.SHARPNESS)
-				|| first.is(Enchantments.SHARPNESS) && second.is(Enchantments.IMPALING);
-	}
-
-	private static boolean isImpaling(ResourceLocation id) {
-		return id.getNamespace().equals("minecraft") && id.getPath().equals("impaling");
+	private static boolean isMeleeDamageEnchant(Holder<Enchantment> enchantment) {
+		return enchantment.is(Enchantments.SHARPNESS) || enchantment.is(Enchantments.SMITE)
+				|| enchantment.is(Enchantments.BANE_OF_ARTHROPODS);
 	}
 
 	private static ResourceLocation id(Holder<Enchantment> enchantment) {

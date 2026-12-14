@@ -24,8 +24,7 @@ public abstract class SpearEnchantingMixin {
 			original.call(candidates, selected);
 			return;
 		}
-		candidates.removeIf(entry -> SpearEnchantments.conflicts(entry.enchantment, selected.enchantment)
-				|| (!SpearEnchantments.allowsSharpnessWithImpaling(entry.enchantment, selected.enchantment)
-						&& !Enchantment.areCompatible(entry.enchantment, selected.enchantment)));
+		candidates.removeIf(entry -> !Enchantment.areCompatible(entry.enchantment, selected.enchantment)
+				&& !SpearEnchantments.allowsDamageEnchantWithImpaling(entry.enchantment, selected.enchantment));
 	}
 }

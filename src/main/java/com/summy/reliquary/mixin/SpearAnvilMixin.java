@@ -37,8 +37,7 @@ public abstract class SpearAnvilMixin {
 		if (!(summyReliquary$left().getItem() instanceof SpearItem)) {
 			return original.call(first, second);
 		}
-		return !SpearEnchantments.conflicts(first, second)
-				&& (SpearEnchantments.allowsSharpnessWithImpaling(first, second) || original.call(first, second));
+		return original.call(first, second) || SpearEnchantments.allowsDamageEnchantWithImpaling(first, second);
 	}
 
 }

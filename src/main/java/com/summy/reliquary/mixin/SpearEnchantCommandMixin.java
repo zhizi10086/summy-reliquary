@@ -24,8 +24,7 @@ public abstract class SpearEnchantCommandMixin {
 		if (!(stack.getItem() instanceof SpearItem)) {
 			return original.call(existing, incoming);
 		}
-		return existing.stream().noneMatch(entry -> SpearEnchantments.conflicts(entry, incoming))
-				&& original.call(existing.stream()
-						.filter(entry -> !SpearEnchantments.allowsSharpnessWithImpaling(entry, incoming)).toList(), incoming);
+		return original.call(existing.stream()
+						.filter(entry -> !SpearEnchantments.allowsDamageEnchantWithImpaling(entry, incoming)).toList(), incoming);
 	}
 }
